@@ -329,7 +329,7 @@ def read_satellite_file(satellite_file: Path) -> np.ndarray:
     2 dimensional np.ndarray of shape (height, width)
 
     """
-    return tifffile.imread(satellite_file, dtype=np.float32)
+    return tifffile.imread(satellite_file, chunkdtype=np.float32)
 
 
 def load_satellite(tile_dir: Path, satellite_type: SatelliteType) -> xr.DataArray:
