@@ -336,7 +336,7 @@ def maxprojection_viirs(data_array: xr.DataArray) -> xr.DataArray:
     # set the attributes of the max_viirs_array. The satellite_type should be the
     # SatelliteType.VIIRS_MAX_PROJ, while the other 2 attributes can be the same as the
     # original data_array
-    max_viirs_array.attrs["satellite_type"] = SatelliteType.VIIRS_MAX_PROJ
+    max_viirs_array.attrs["satellite_type"] = SatelliteType.VIIRS_MAX_PROJ.value
     max_viirs_array.attrs["tile_dir"] = data_array.attrs["tile_dir"]
     max_viirs_array.attrs["parent_tile_id"] = data_array.attrs["parent_tile_id"]
    
