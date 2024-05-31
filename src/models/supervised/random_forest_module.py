@@ -36,22 +36,26 @@ class RandomForest(pl.LightningModule):
     def validation_step(self, batch, batch_idx):
         # get sat_img and mask from batch
         sat_img, mask = batch
-        print('mask in validation_step', mask)
-        print('mask shape', mask.size())
+        mask = mask.to(torch.int64)
     
         # Flatten or reshape the input images
         batch_size = sat_img.size(0)
         sat_img = sat_img.numpy()
-        mask = mask.numpy()
+        mask_numpy = mask.numpy()
         # flattened_img = sat_img.view(batch_size, -1)  # Flatten each image into a 1D vector
         # print('shape of numpy sat_img', flattened_img.shape)
         flattened_img = sat_img.reshape(batch_size, -1)
-        print('shape of flattened_img', flattened_img.shape)
+        flattened_mask = mask_numpy.reshape(batch_size, -1)
+        # print('shape of flattened_img', flattened_img.shape)
+        # print('shape of flattened_mask', flattened_mask.shape)
 
         if not hasattr(self.model, 'estimators_'):
-            self.model.fit(flattened_img, mask)
+            self.model.fit(flattened_img, flattened_mask)
         # y_pred = self.model.predict(sat_img.numpy())
-        y_pred = self.model.predict(flattened_img)
+        y_pred = torch.tensor(self.model.predict(flattened_img), dtype=torch.float32)
+        # print('y_pred', y_pred.size(), y_pred)
+        print('mask', mask)
+        mask = mask.reshape(batch_size, -1)
 
         loss = self.loss_fn(y_pred, mask)
         self.log("validation/loss", loss)
