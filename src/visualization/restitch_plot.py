@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import List
+import tifffile as tiff
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -8,6 +9,39 @@ import numpy as np
 from src.preprocessing.subtile import Subtile
 from src.utilities import SatelliteType
 
+
+def restitch_and_save_to_tiff(
+    options,
+    datamodule,
+    model,
+    parent_tile_id: str,
+    accelerator: str,
+    satellite_type: SatelliteType = SatelliteType.S2,
+    selected_bands: List = ["04", "03", "02"],
+    results_dir: Path = None,
+):
+    """
+    Plots the 1) rgb satellite image 2) ground truth 3) model prediction in one row.
+
+    """
+    subtile, prediction = restitch_eval(
+        processed_dir=options.processed_dir / "Train",
+        parent_tile_id=parent_tile_id,
+        accelerator=accelerator,
+        datamodule=datamodule,
+        model=model,
+    )
+
+    y_pred = prediction[0].argmax(axis=0)
+
+    if results_dir is None:
+        plt.show()
+    else:
+        Path(results_dir.parent).mkdir(exist_ok=True)
+        Path(results_dir).mkdir(exist_ok=True)
+        tiff.imwrite(f"{results_dir}/{parent_tile_id}.tif", y_pred)
+        print(f'saved {parent_tile_id} to tiff')
+        plt.close()
 
 # given
 def restitch_and_plot(
@@ -76,7 +110,6 @@ def restitch_and_plot(
         Path(results_dir / f"{parent_tile_id}.png").touch(exist_ok=True)
         fig.savefig(results_dir / f"{parent_tile_id}.png", format="png")
         plt.close()
-
 
 # given
 def restitch_eval(
