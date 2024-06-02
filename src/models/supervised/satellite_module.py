@@ -7,7 +7,7 @@ import torchmetrics
 from src.models.supervised.segmentation_cnn import SegmentationCNN
 from src.models.supervised.unet import UNet
 from src.models.supervised.resnet_transfer import FCNResnetTransfer
-from src.models.supervised.random_forest_classifier import RandomForestClassifier
+from src.models.supervised.random_forest_module import RandomForestClassifier
 
 class ESDSegmentation(pl.LightningModule):
     def __init__(self, model_type, in_channels, out_channels, 

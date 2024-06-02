@@ -36,7 +36,7 @@ class RandomForest(pl.LightningModule):
     def validation_step(self, batch, batch_idx):
         # get sat_img and mask from batch
         sat_img, mask = batch
-        mask = mask.to(torch.int64)
+        mask = mask.to(torch.float32)
     
         # Flatten or reshape the input images
         batch_size = sat_img.size(0)
@@ -52,6 +52,10 @@ class RandomForest(pl.LightningModule):
         if not hasattr(self.model, 'estimators_'):
             self.model.fit(flattened_img, flattened_mask)
         # y_pred = self.model.predict(sat_img.numpy())
+
+        # # make y pred not require gradients bc random forest classifiers dont use gradient computations
+        # y_pred = y_pred.detach()
+
         y_pred = torch.tensor(self.model.predict(flattened_img), dtype=torch.float32)
         # print('y_pred', y_pred.size(), y_pred)
         print('mask', mask)

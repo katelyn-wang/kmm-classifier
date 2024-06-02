@@ -41,6 +41,8 @@ def train(options: ESDConfig):
 
     # prepare the data
     datamodule.prepare_data()
+    
+    datamodule.setup("fit")
 
     # create a model params dict to initialize ESDSegmentation
     # note: different models have different parameters
