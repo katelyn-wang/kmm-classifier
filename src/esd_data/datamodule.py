@@ -85,6 +85,7 @@ class ESDDataModule(pl.LightningDataModule):
         processed_dir: Path,
         raw_dir: Path,
         batch_size: int = 32,
+        num_workers: int = 15,
         seed: int = 12378921,
         selected_bands: Dict[SatelliteType, List[str]] = None,
         slice_size: Tuple[int, int] = (4, 4),
@@ -101,6 +102,7 @@ class ESDDataModule(pl.LightningDataModule):
         self.processed_dir = processed_dir
         self.raw_dir = raw_dir
         self.batch_size = batch_size
+        self.num_workers = num_workers
         self.seed = seed
         self.selected_bands = selected_bands
         self.slice_size = slice_size
@@ -173,14 +175,21 @@ class ESDDataModule(pl.LightningDataModule):
         if not self.processed_dir.is_dir() or len(list(self.processed_dir.iterdir())) == 0:
 
             # get the a list of the tile directories from the raw directory (use .glob() for simplicity)
-            tile_directories = [tile_dir for tile_dir in self.raw_dir.glob("Tile*")]
+            tile_dirs = [tile_dir for tile_dir in self.raw_dir.glob("Tile*")]
 
             # call the train_test_split function.
             # The arrays will be the above list, the test_size will be 1 - train size, and the random_state will be the seed.
             # The output of this function will be a tuple, (tile directories for training the model, tile directories for validating the model).
             # Save the output into the two variables tile_dirs_train and tile_dirs_val.
-            tile_dirs_train, tile_dirs_val = train_test_split(tile_directories, test_size=1-self.train_size, random_state=self.seed)
-
+            # tile_dirs_train, tile_dirs_val = train_test_split(tile_directories, test_size=1-self.train_size, random_state=self.seed)
+            if self.train_size == 1:
+                tile_dirs_train, tile_dirs_val = tile_dirs, []
+            else:
+                tile_dirs_train, tile_dirs_val = train_test_split(
+                                tile_dirs,
+                                test_size=1 - self.train_size,
+                                random_state=self.seed
+                )
 
             # We have now created the train test split. We are going to subtile and save these into
             # the self.train_dir and self.val_dir
@@ -222,6 +231,13 @@ class ESDDataModule(pl.LightningDataModule):
 
             # create the val ESDDataset (the processed_dir will be the val_dir)
             self.val_dataset = ESDDataset(self.val_dir, self.transform, self.satellite_type_list, self.slice_size)
+        elif stage == "test":
+            self.test_dataset = ESDDataset(
+            self.train_dir,
+            transform=self.transform,
+            satellite_type_list=self.satellite_type_list,
+            slice_size=self.slice_size,
+        )
 
 
     def train_dataloader(self) -> torch.utils.data.DataLoader:
@@ -230,7 +246,10 @@ class ESDDataModule(pl.LightningDataModule):
         """
         # create the torch.utils.data.Dataloader for the train_dataset, passing the batch size
         # and collate_fn
-        return torch.utils.data.DataLoader(self.train_dataset, batch_size=self.batch_size, collate_fn=collate_fn)
+        return torch.utils.data.DataLoader(
+            self.train_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
+            num_workers=self.num_workers, persistent_workers=True
+        )
 
     def val_dataloader(self) -> torch.utils.data.DataLoader:
         """
@@ -238,4 +257,18 @@ class ESDDataModule(pl.LightningDataModule):
         """
         # create the torch.utils.data.Dataloader for the val_dataset, passing the batch size
         # and collate_fn
-        return torch.utils.data.DataLoader(self.val_dataset, batch_size=self.batch_size, collate_fn=collate_fn)
+        return torch.utils.data.DataLoader(
+            self.val_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
+            num_workers=self.num_workers, persistent_workers=True
+        )
+
+    def test_dataloader(self) -> torch.utils.data.DataLoader:
+        """
+        Creates and returns a DataLoader with self.test_dataset
+        """
+        # create the torch.utils.data.Dataloader for the test_dataset, passing the batch size
+        # and collate_fn
+        return torch.utils.data.DataLoader(
+            self.test_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
+            num_workers=self.num_workers, persistent_workers=True        
+        )
