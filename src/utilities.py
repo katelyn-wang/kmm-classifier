@@ -61,20 +61,23 @@ class ESDConfig:
 
     accelerator: str = "cpu"
     batch_size: int = 2
+    bootstrap = True    # for random forest classifier
     depth: int = 2
     devices: int = 1
-    embedding_size: int = 128
+    embedding_size: int = 64
+    fit_frequency: int = 25     # for how often random forest is fit (number of steps)
     in_channels: int = 99  # num_dates * num_bands
     kernel_size: int = 3
     learning_rate: float = 0.002
     max_depth: Union[int, None] = None
     max_epochs: int = 1
+    max_features = None     # for random forest classifier (can be 'auto', 'sqrt', 'log2' or None)
     min_samples_leaf: int = 1
     min_samples_split: int = 2
     model_path: Path = ROOT / "models" / MODEL / "last-v8.ckpt"
     model_type: str = MODEL
     n_encoders: int = 4
-    n_estimators: int = 100
+    n_estimators: int = 50
     num_workers: int = 8
     out_channels: int = 4  # 4 out channels for our 4 classes
     pool_sizes: str = "5,5,2"

@@ -77,7 +77,10 @@ def train(options: ESDConfig):
             max_depth = options.max_depth,
             min_samples_split = options.min_samples_split,
             min_samples_leaf = options.min_samples_leaf,
-            random_state = options.seed
+            max_features = options.max_features,
+            bootstrap = options.bootstrap,
+            random_state = options.seed,
+            fit_frequency=options.fit_frequency
         )
     else:
         # initialize the ESDSegmentation model
