@@ -43,6 +43,80 @@ def restitch_and_save_to_tiff(
         print(f'saved {parent_tile_id} to tiff')
         plt.close()
 
+def restitch_and_plot_randforest(
+    options,
+    datamodule,
+    model,
+    parent_tile_id: str,
+    accelerator: str,
+    satellite_type: SatelliteType = SatelliteType.S2,
+    selected_bands: List = ["04", "03", "02"],
+    results_dir: Path = None,
+):
+    """
+    Plots the 1) rgb satellite image 2) ground truth 3) model prediction in one row.
+
+    """
+    subtile, prediction = restitch_eval(
+        processed_dir=options.processed_dir / "Val",
+        parent_tile_id=parent_tile_id,
+        accelerator=accelerator,
+        datamodule=datamodule,
+        model=model,
+    )
+
+    # Uncomment to print accuracy values:
+    # ground_truth = subtile.ground_truth.values[0][0] - 1
+    # predictions = prediction[0][0]
+    # accuracy = np.sum(ground_truth == predictions) / predictions.size
+    # print("accuracy", accuracy)
+
+    y_pred = prediction[0][0].astype(int)
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
+        "Settlements", np.array(["#5C4033", "#808080", "#ffff00", "#b266ff"]), N=4
+    )
+
+    fig, axs = plt.subplots(nrows=1, ncols=3)
+    satellite_data = None
+    for sat_data in subtile.satellite_list:
+        if sat_data.satellite_type == satellite_type.value:
+            satellite_data = sat_data
+
+    if satellite_data is None:
+        raise KeyError("Missing satellite from subtile")
+
+    rgb_image = satellite_data.sel(band=selected_bands).to_numpy()[0].transpose(1, 2, 0)
+
+    axs[0].set_title("RGB image")
+    axs[0].imshow(rgb_image)
+    axs[1].set_title("Ground truth")
+    axs[1].imshow(subtile.ground_truth.values[0][0]-1, cmap=cmap, vmin=-0.5, vmax=3.5)
+    axs[2].set_title("Prediction")
+    im = axs[2].imshow(y_pred, cmap=cmap, vmin=-0.5, vmax=3.5)
+
+    fig.subplots_adjust(right=0.8)
+
+    cbar_ax = fig.add_axes([0.85, 0.15, 0.05, 0.7])
+    cbar = fig.colorbar(im, cax=cbar_ax)
+    cbar.set_ticks([0, 1, 2, 3])
+    cbar.set_ticklabels(
+        [
+            "Settlement",
+            "Non-Settlement",
+            "N/A",
+            "N/A",
+        ]
+    )
+    if results_dir is None:
+        plt.show()
+    else:
+        Path(results_dir.parent).mkdir(exist_ok=True)
+        Path(results_dir).mkdir(exist_ok=True)
+        Path(results_dir / f"{parent_tile_id}.png").touch(exist_ok=True)
+        fig.savefig(results_dir / f"{parent_tile_id}.png", format="png")
+        plt.close()
+
+
 # given
 def restitch_and_plot(
     options,

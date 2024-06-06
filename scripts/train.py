@@ -79,6 +79,7 @@ def train(options: ESDConfig):
             min_samples_leaf = options.min_samples_leaf,
             max_features = options.max_features,
             bootstrap = options.bootstrap,
+            criterion = options.criterion,
             random_state = options.seed,
             fit_frequency=options.fit_frequency
         )
@@ -127,6 +128,11 @@ def train(options: ESDConfig):
     # run trainer.fit
     trainer.fit(model=model, datamodule=datamodule)
 
+    # if running random forest, save the model and checkpoint and print average validation accuracy
+    if options.model_type == "RandomForestClassifier":
+        model.save_model(ROOT / "models" / options.model_type / 'random_forest_model.pkl')
+        trainer.save_checkpoint(ROOT / "models" / options.model_type / "last.ckpt")
+        print("Average Validation Accuracy:", model.avg_val_accuracy())
 
 if __name__ == "__main__":
     # load dataclass arguments from yml file

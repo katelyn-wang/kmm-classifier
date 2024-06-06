@@ -4,10 +4,12 @@ import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 import torchmetrics
 import pytorch_lightning as pl
+import joblib
 
 class RandomForest(pl.LightningModule):
     def __init__(self, n_estimators=100, max_depth=None, min_samples_split=2, min_samples_leaf=1, 
-                 random_state=None, max_features=None, bootstrap=True, fit_frequency=25, **kwargs):
+                 random_state=None, max_features=None, bootstrap=True, fit_frequency=25, criterion="gini", 
+                 **kwargs):
         
         super(RandomForest, self).__init__()
 
@@ -16,8 +18,9 @@ class RandomForest(pl.LightningModule):
             max_depth=max_depth,
             min_samples_split=min_samples_split,
             min_samples_leaf=min_samples_leaf,
-            # max_features=max_features,  # not sure why when I uncomment these it sometimes seems like it's hanging when running
-            # bootstrap=bootstrap,
+            # max_features=max_features,    # sometimes hangs when I uncomment this?
+            bootstrap=bootstrap,
+            criterion=criterion,
             random_state=random_state,
             warm_start=True
         )
@@ -31,11 +34,15 @@ class RandomForest(pl.LightningModule):
         self.automatic_optimization=False
         self.training_step_count = 0
         self.n_estimators = n_estimators
+        self.total_estimators = n_estimators    # incrementally update number of estimators at each fit
         self.fit_frequency = fit_frequency
+
+        self.agg_val_accuracy = 0
+        self.num_val_steps = 0
     
     def training_step(self, batch, batch_idx):
         X, y = batch
-        y = y.to(torch.float32)
+        y = y.to(torch.float32) # check if y has to be float. Can it be int?
         if self.train_X is None:
             self.train_X = X.numpy()
             self.train_y = y.numpy()
@@ -52,8 +59,8 @@ class RandomForest(pl.LightningModule):
             flattened_train_y = self.train_y.reshape(batch_size, -1)
 
             # increase n_estimators
-            self.n_estimators += self.fit_frequency
-            self.model.set_params(n_estimators = self.n_estimators)
+            self.total_estimators += self.n_estimators    # can experiment with how many additional estimators
+            self.model.set_params(n_estimators = self.total_estimators)
 
             self.model.fit(flattened_train_X, flattened_train_y)
             self.train_X = None
@@ -105,6 +112,10 @@ class RandomForest(pl.LightningModule):
         print(f'Validation Accuracy: {accuracy:.4f}')
         self.log("validation/accuracy", accuracy, on_step=True)
 
+        # to keep track of overall accuracy
+        self.num_val_steps += 1
+        self.agg_val_accuracy += accuracy
+
         return loss
 
 
@@ -119,3 +130,30 @@ class RandomForest(pl.LightningModule):
     #     print("trying to go backwards")
     #     return
 
+    def forward(self, X):
+        # needed to add this to get predictions for evaluate in restitch_plot
+
+        X = torch.nan_to_num(X)
+        X = X.to(torch.float32)
+
+        # Flatten the input X
+        batch_size = X.shape[0]
+        X_flat = X.reshape(batch_size, -1)
+        
+        # Get predictions
+        predictions = self.model.predict(X_flat)
+        
+        # Convert predictions to a tensor and reshape appropriately
+        predictions_tensor = torch.tensor(predictions, dtype=torch.float32).view(1,1,8,8)
+        
+        return predictions_tensor
+    
+
+    def save_model(self, path):
+        joblib.dump(self.model, path)
+
+    def load_model(self, path):
+        self.model = joblib.load(path)
+
+    def avg_val_accuracy(self):
+        return self.agg_val_accuracy / self.num_val_steps
