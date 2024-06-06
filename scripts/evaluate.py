@@ -3,12 +3,14 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 sys.path.append(".")
+from src.models.supervised.random_forest_module import RandomForest
 from src.esd_data.datamodule import ESDDataModule
 from src.models.supervised.satellite_module import ESDSegmentation
 from src.utilities import ESDConfig
-from src.visualization.restitch_plot import restitch_and_plot
+from src.visualization.restitch_plot import restitch_and_plot, restitch_and_plot_randforest
 from src.preprocessing.file_utils import get_parent_tile_id
 
+ROOT = Path.cwd()
 
 def main(options):
     # initialize datamodule
@@ -25,7 +27,11 @@ def main(options):
     datamodule.setup("fit")
 
     # load model from checkpoint
-    model = ESDSegmentation.load_from_checkpoint(options.model_path)
+    if options.model_type == "RandomForestClassifier":
+        model = RandomForest.load_from_checkpoint(options.model_path)
+        model.load_model(ROOT / "models" / options.model_type / "random_forest_model.pkl")
+    else:
+        model = ESDSegmentation.load_from_checkpoint(options.model_path)
     # set model to eval mode
     model.eval()
 
@@ -35,11 +41,17 @@ def main(options):
     
     # for each tile
     for tile in processed_tiles:
-        # run restitch and plot
-        restitch_and_plot(
-            options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
-            results_dir=options.results_dir, accelerator=options.accelerator
-        )
+        if options.model_type == "RandomForestClassifier":
+            restitch_and_plot_randforest(
+                options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
+                results_dir=options.results_dir, accelerator=options.accelerator
+            )
+        else:
+            # run restitch and plot
+            restitch_and_plot(
+                options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
+                results_dir=options.results_dir, accelerator=options.accelerator
+            )
 
 
 if __name__ == "__main__":
