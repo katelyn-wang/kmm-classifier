@@ -16,17 +16,15 @@ from src.utilities import SatelliteType
 from src.preprocessing.preprocess_sat import maxprojection_viirs
 import numpy as np
 
-def pretty_print(chunk):
+HAS_ELECTRICITY = 3
+HAS_NO_ELECTRICITY = 1
+
+def print_chunk(chunk):
     for row in chunk:
         print(row)
 
 def plot_histogram(ax, title, x_label, y_label, data=[], bins=[]):
-    # if bins == []:
-    #     # Calculate the 90th percentile to ignore the right 10% of outliers
-    #     max_value = np.percentile(data, 90)
-    
-    #     bins = np.linspace(min(data), max_value, num=30)  # You can adjust the number of bins as needed
-    #     # bins = [x for x in range(int(min(data)), int(max(data)))]
+    # bins = [x for x in range(int(min(data)), int(max(data)))] # for calculating bins w/o ignoring outliers
     ax.hist(data, bins=bins, edgecolor='black')
     ax.set_title(title)
     ax.set_xlabel(x_label)
@@ -34,220 +32,196 @@ def plot_histogram(ax, title, x_label, y_label, data=[], bins=[]):
 
 def calculate_bins(data1, data2):
     combined_data = np.concatenate([data1, data2])
-    max_value = np.percentile(combined_data, 95)
+    max_value = np.percentile(combined_data, 98) # ignore right end 2% of outliers
     bins = np.linspace(min(combined_data), max_value, num=30)
     return bins
 
+def plot_data_analysis(options):
+    all_gt_arrays = load_satellite_dir(options.raw_dir, [SatelliteType.GT])
+    downsampling_size = np.prod([int(x) for x in options.pool_sizes.split(",")])
+    
+    electricity_data = {"mean": [], "std": [], "max": []}
+    no_electricity_data = {"mean": [], "std": [], "max": []}
+
+    for gt_arr in all_gt_arrays:
+        gt_arr = gt_arr[0][0][0]
+
+        raw_viirs_path = "data/raw/Train/"+gt_arr.attrs['parent_tile_id']
+        raw_viirs_file = load_satellite(Path(raw_viirs_path), SatelliteType.VIIRS)
+        max_projection_viirs_arr = maxprojection_viirs(raw_viirs_file).values[0][0]
+
+        gt_dim_1, gt_dim_2 = gt_arr.shape
+
+        for i in range(gt_dim_1):
+            for j in range(gt_dim_2):
+                chunk_gt = gt_arr[i][j]
+
+                start_i = downsampling_size*i
+                end_i = downsampling_size*(i+1)
+                start_j = downsampling_size*j
+                end_j = downsampling_size*(j+1)
+
+                max_viirs_chunk = max_projection_viirs_arr[start_i:end_i, start_j:end_j]
+
+                mean_brightness = np.mean(max_viirs_chunk)
+                std_deviation = np.std(max_viirs_chunk)
+                brightness_max = np.max(max_viirs_chunk)
+
+                if chunk_gt == HAS_NO_ELECTRICITY:
+                    no_electricity_data['mean'].append(mean_brightness)
+                    no_electricity_data['std'].append(std_deviation)
+                    no_electricity_data['max'].append(brightness_max)
+                elif chunk_gt == HAS_ELECTRICITY:
+                    electricity_data['mean'].append(mean_brightness)
+                    electricity_data['std'].append(std_deviation)
+                    electricity_data['max'].append(brightness_max)
+    
+    bins_mean = calculate_bins(no_electricity_data['mean'], electricity_data['mean'])
+    bins_std = calculate_bins(no_electricity_data['std'], electricity_data['std'])
+    bins_max = calculate_bins(no_electricity_data['max'], electricity_data['max'])
+
+    # Mean
+    fig, axs = plt.subplots(nrows=3, ncols=2, figsize=(15, 10))
+    plot_histogram(axs[0, 0], "No Electricity", "Pixel Brightness Mean", "Frequency", no_electricity_data['mean'], bins_mean)
+    plot_histogram(axs[0, 1], "Electricity", "Pixel Brightness Mean", "Frequency", electricity_data['mean'], bins_mean)
+
+    # Standard Deviation
+    plot_histogram(axs[1, 0], "No Electricity", "Pixel Brightness Standard Deviation", "Frequency", no_electricity_data['std'], bins_std)
+    plot_histogram(axs[1, 1], "Electricity", "Pixel Brightness Standard Deviation", "Frequency", electricity_data['std'], bins_std)
+
+    # Brightest Pixel
+    plot_histogram(axs[2, 0], "No Electricity", "Pixel Brightness Max", "Frequency", no_electricity_data['max'], bins_max)
+    plot_histogram(axs[2, 1], "Electricity", "Pixel Brightness Max", "Frequency", electricity_data['max'], bins_max)
+
+    plt.tight_layout()
+    plt.show()
+
 def main(options):
+    # selecting threshold algorithm
 
     all_gt_arrays = load_satellite_dir(options.raw_dir, [SatelliteType.GT])
-    # print(len(all_gt_arrays))
+    downsampling_size = np.prod([int(x) for x in options.pool_sizes.split(",")])
 
-    for electricity_threshold in range(12,16):
-        for proportion_threshold in range(1,20):
-            proportion_threshold /= 20
+    for pixel_brightness_threshold in range(12,16):
+        for brightness_percentage_threshold in range(1,20):
+            brightness_percentage_threshold /= 20
 
-            # all_electricity_mean = []
-            # all_no_electricity_mean = []
+            # Note:
+            # settlement with electricity chunks are very capable of having dim pixels
+            # although settlement without electricity chunks are much less capable of having bright pixels
 
-            # all_electricity_std = []
-            # all_no_electricity_std = []
+            # 50x50 pixels in a chunk
+            # 16x16 chunks in a tile
 
-            # all_electricity_max = []
-            # all_no_electricity_max = []
+            electricity_data = {
+                "classified_correctly": [], # so far not using classified correctly/incorrectly (can store/use data later if needed)
+                "classified_incorrectly": [], 
+                "num_bright_pixels": [], 
+                "num_dim_pixels": [], 
+                "bright_pixel_percentage": []
+            }
+            no_electricity_data = {
+                "classified_correctly": [],
+                "classified_incorrectly": [], 
+                "num_bright_pixels": [], 
+                "num_dim_pixels": [], 
+                "bright_pixel_percentage": []
+            }
 
-            electricity_pixels_over_thresh = []
-            electricity_pixels_under_thresh = []
-            no_electricity_pixels_over_thresh = []
-            no_electricity_pixels_under_thresh = []
-
-            # electricity_threshold = 11
-            # proportion_threshold = 0.95
-
-            electricity_has_more_bright_count = 0
-            electricity_over_proportion_thresh_count = 0
-            no_electricity_has_more_dim_count = 0
-            no_electricity_under_proportion_thresh_count = 0
-
-
-            total_electricity_chunk_count = 0
-            electricity_bright_proportions = []
-            total_no_electricity_chunk_count = 0
-            no_electricity_bright_proportions = []
+            num_classified_correctly_electricity = 0
+            num_classified_correctly_no_electricity = 0
 
             for gt_arr in all_gt_arrays:
-                gt_arr = gt_arr[0]
-                gt_arr = gt_arr[0][0]
+                gt_arr = gt_arr[0][0][0]
+
                 raw_viirs_path = "data/raw/Train/"+gt_arr.attrs['parent_tile_id']
                 raw_viirs_file = load_satellite(Path(raw_viirs_path), SatelliteType.VIIRS)
                 max_projection_viirs_arr = maxprojection_viirs(raw_viirs_file).values[0][0]
 
                 gt_dim_1, gt_dim_2 = gt_arr.shape
-                electricity_chunk_metric_arr = []
-                no_electricity_chunk_metric_arr = []
 
                 for i in range(gt_dim_1):
                     for j in range(gt_dim_2):
-                        gt_pixel = gt_arr[i][j]
-                        start_i = 50*i
-                        end_i = 50*(i+1)
-                        start_j = 50*j
-                        end_j = 50*(j+1)
-                        max_viirs_chunk = max_projection_viirs_arr[start_i:end_i, start_j:end_j]
-                        # chunk_max = np.max(max_viirs_chunk)
-                        # std_deviation = np.std(max_viirs_chunk)
-                        # mean_brightness = np.mean(max_viirs_chunk)
-                        bright_count = (max_viirs_chunk >= electricity_threshold).sum()
-                        dim_count = (max_viirs_chunk < electricity_threshold).sum()
-                        bright_proportion = bright_count/(dim_count+bright_count)
-
-                        # if the pixel contains a settlement with electricity
-                        if gt_pixel == 3:
-                            # electricity_chunk_metric_arr.append(round(std_deviation + math.log10(chunk_max), 3))
-                            # all_electricity_mean.append(mean_brightness)
-                            # all_electricity_std.append(std_deviation)
-                            # all_electricity_max.append(chunk_max)
-                            electricity_pixels_over_thresh.append(bright_count)
-                            electricity_pixels_under_thresh.append(dim_count)
-                            # other possible metrics
-                                # check if bright_count > dim_count
-                                # check bright_count/total_count against other threshold?
-                            if bright_count > dim_count:
-                                electricity_has_more_bright_count += 1
-                                pass # is correctly classified?
-                            if bright_proportion > proportion_threshold:
-                                electricity_over_proportion_thresh_count += 1
-                            total_electricity_chunk_count += 1
-                            electricity_bright_proportions.append(bright_proportion)
+                        chunk_gt = gt_arr[i][j]
                         
-                        # # if the pixel contains a settlement without electricity
-                        if gt_pixel == 1:
-                            # no_electricity_chunk_metric_arr.append(round(std_deviation + math.log10(chunk_max), 3))
-                            # all_no_electricity_mean.append(mean_brightness)
-                            # all_no_electricity_std.append(std_deviation)
-                            # all_no_electricity_max.append(chunk_max)
-                            no_electricity_pixels_over_thresh.append(bright_count)
-                            no_electricity_pixels_under_thresh.append(dim_count)
-                            if bright_count < dim_count:
-                                no_electricity_has_more_dim_count += 1
-                                pass # is correctly classified?
-                            if bright_proportion < proportion_threshold:
-                                no_electricity_under_proportion_thresh_count += 1
-                            total_no_electricity_chunk_count += 1
-                            no_electricity_bright_proportions.append(bright_proportion)
+                        start_i = downsampling_size*i
+                        end_i = downsampling_size*(i+1)
+                        start_j = downsampling_size*j
+                        end_j = downsampling_size*(j+1)
 
-                    
-            # print(sorted(all_electricity_mean))
+                        max_viirs_chunk = max_projection_viirs_arr[start_i:end_i, start_j:end_j]
+                        
+                        num_bright_pixels = (max_viirs_chunk >= pixel_brightness_threshold).sum()
+                        num_dim_pixels = (max_viirs_chunk < pixel_brightness_threshold).sum()
+                        bright_pixel_percentage = num_bright_pixels/(num_dim_pixels+num_bright_pixels)
 
-            # bins_mean = calculate_bins(all_no_electricity_mean, all_electricity_mean)
-            # bins_std = calculate_bins(all_no_electricity_std, all_electricity_std)
-            # bins_max = calculate_bins(all_no_electricity_max, all_electricity_max)
-            # bins_raw = calculate_bins(all_no_electricity_pixels, all_electricity_pixels
-            settlement_with_no_electricity_accuracy = no_electricity_under_proportion_thresh_count/total_no_electricity_chunk_count
-            settlement_with_electricity_accuracy = electricity_over_proportion_thresh_count/total_electricity_chunk_count
-            total_accurate_count = settlement_with_no_electricity_accuracy*total_no_electricity_chunk_count+settlement_with_electricity_accuracy*total_electricity_chunk_count
-            totaL_accurate_proportion = total_accurate_count/(total_no_electricity_chunk_count+total_electricity_chunk_count)
+                        if chunk_gt == HAS_NO_ELECTRICITY:
+                            no_electricity_data["num_bright_pixels"].append(num_bright_pixels)
+                            no_electricity_data["num_dim_pixels"].append(num_dim_pixels)
+                            no_electricity_data["bright_pixel_percentage"].append(bright_pixel_percentage)
+                        elif chunk_gt == HAS_ELECTRICITY:
+                            electricity_data["num_bright_pixels"].append(num_bright_pixels)
+                            electricity_data["num_dim_pixels"].append(num_dim_pixels)
+                            electricity_data["bright_pixel_percentage"].append(bright_pixel_percentage)
+
+            electricity_data["bright_pixel_percentage"] = np.array(electricity_data["bright_pixel_percentage"])
+            no_electricity_data["bright_pixel_percentage"] = np.array(no_electricity_data["bright_pixel_percentage"])
+
+            no_electricity_data["num_chunks"] = (no_electricity_data["bright_pixel_percentage"]).size
+            electricity_data["num_chunks"] = (electricity_data["bright_pixel_percentage"]).size
+
+            no_electricity_data["total_num_bright_pixels"] = sum(no_electricity_data["num_bright_pixels"])
+            electricity_data["total_num_bright_pixels"] = sum(electricity_data["num_bright_pixels"])
+
+            no_electricity_data["total_num_dim_pixels"] = sum(no_electricity_data["num_dim_pixels"])
+            electricity_data["total_num_dim_pixels"] = sum(electricity_data["num_dim_pixels"])
+            
+            no_electricity_majority_dim = (no_electricity_data["bright_pixel_percentage"] < 0.5).sum()
+            electricity_majority_bright = (electricity_data["bright_pixel_percentage"] >= 0.5).sum()
+
+            num_classified_correctly_no_electricity = (no_electricity_data["bright_pixel_percentage"] < brightness_percentage_threshold).sum()
+            num_classified_correctly_electricity = (electricity_data["bright_pixel_percentage"] >= brightness_percentage_threshold).sum()
+
+            accuracy_no_electricity = num_classified_correctly_no_electricity/no_electricity_data["num_chunks"]
+            accuracy_electricity = num_classified_correctly_electricity/electricity_data["num_chunks"]
+
+            total_accurate_count = accuracy_no_electricity*no_electricity_data["num_chunks"]+accuracy_electricity*electricity_data["num_chunks"]
+            total_accurate_proportion = total_accurate_count/(no_electricity_data["num_chunks"]+electricity_data["num_chunks"])
+
             print()
-            print('Brightness threshold:', electricity_threshold)
-            print('Proportion threshold:', proportion_threshold)
-            if totaL_accurate_proportion > 0.7:
+            print('Pixel brightness threshold:', pixel_brightness_threshold)
+            print('Brightness percentage threshold:', brightness_percentage_threshold)
+            if total_accurate_proportion > 0.7:
                 print()
                 print('Settlements with electricity')
-                # print('Total number of GT pixels labeled as this class:', total_electricity_chunk_count)
-                total_over = sum(electricity_pixels_over_thresh)
-                total_under = sum(electricity_pixels_under_thresh)
-                # print('Total pixels over threshold:', total_over)
-                # print('Total pixels under threshold:', total_under)
+                # print('Total number of GT pixels labeled as this class:', num_chunks_electricity)
+                # print('Total number of bright pixels:', total_num_bright_pixels)
+                # print('Total number of dim pixels:', total_num_dim_pixels)
                 # print('Proprotion of over:', total_over/(total_over+total_under))
-                # print('Proportion of chunks with more bright than dim pixels', electricity_has_more_bright_count/total_electricity_chunk_count)
+                # print('Proportion of chunks with more bright than dim pixels', electricity_majority_bright/total_electricity_chunk_count)
                 # print('Avg proportion of bright pixels vs total pixels per chunk', np.mean(electricity_bright_proportions))
-                print('Proportion of chunks with bright proportion over threshold:', settlement_with_electricity_accuracy)
+                print('Accuracy using threshold:', accuracy_electricity)
+                print('Accuracy using majority:', electricity_majority_bright)
 
                 print()
 
                 print('Settlements with no electricity')
-                # print('Total number of GT pixels labeled as this class:', total_no_electricity_chunk_count)
-                total_over = sum(no_electricity_pixels_over_thresh)
-                total_under = sum(no_electricity_pixels_under_thresh)
-                # print('Total pixels over threshold:', total_over)
-                # print('Total pixels under threshold:', total_under)
+                # print('Total number of GT pixels labeled as this class:', num_chunks_no_electricity)
+                # print('Total number of bright pixels:', total_num_bright_pixels)
+                # print('Total number of dim pixels:', total_num_dim_pixels)
                 # print('Proportion of under:', total_under/(total_over+total_under))
-                # print('Proportion of chunks with more dim than bright pixels', no_electricity_has_more_dim_count/total_no_electricity_chunk_count)
+                # print('Proportion of chunks with more dim than bright pixels', no_electricity_has_more_dim_count/num_no_electricity_chunks)
                 # print('Avg proportion of bright pixels vs total pixels per chunk', np.mean(no_electricity_bright_proportions))
-                print('Proportion of chunks with bright proportion under threshold:', settlement_with_no_electricity_accuracy)
+                print('Accuracy using threshold:', accuracy_no_electricity)
+                print('Accuracy using majority:', no_electricity_majority_dim)
                 print()
-                print('Total accuracy', totaL_accurate_proportion)
+                print('Total accuracy', total_accurate_proportion)
             else:
                 print('bad set of parameters')
 
-    # Mean
-    # fig, axs = plt.subplots(nrows=3, ncols=2, figsize=(15, 10))
-    # plot_histogram(axs[0, 0], "No Electricity", "Pixel Brightness Mean Range", "Frequency", all_no_electricity_mean, bins_mean)
-    # plot_histogram(axs[0, 1], "Electricity", "Pixel Brightness Mean Range", "Frequency", all_electricity_mean, bins_mean)
-
-    # Row 2
-    # plot_histogram(axs[1, 0], "No Electricity", "Pixel Brightness Std Dev", "Frequency", all_no_electricity_std, bins_std)
-    # plot_histogram(axs[1, 1], "Electricity", "Pixel Brightness Std Dev", "Frequency", all_electricity_std, bins_std)
-
-    # Row 3
-    # plot_histogram(axs[2, 0], "No Electricity", "Pixel Brightness Max", "Frequency", all_no_electricity_max, bins_max)
-    # plot_histogram(axs[2, 1], "Electricity", "Pixel Brightness Max", "Frequency", all_electricity_max, bins_max)
+    # bins_raw = calculate_bins(all_no_electricity_pixels, all_electricity_pixels
     # plot_histogram(axs[2, 0], "No Electricity Bright Pixel Count", "Pixel Counts", "Frequency", all_no_electricity_pixels, bins_raw)
     # plot_histogram(axs[2, 1], "Electricity Bright Pixel Count", "Pixel Counts", "Frequency", all_electricity_pixels, bins_raw)
-
-    # plt.tight_layout()
-    # plt.show()
-    
-    # plot_data("Settlements with Electricity", "Pixel Brightness Mean Range", "Frequency", data=all_electricity_mean)
-
-    # plot_data("Settlements with No Electricity", "Pixel Bright Mean Range", "Frequency", data=all_no_electricity_mean)
-    
-    # plot_data("Settlements with Electricity", "Pixel Brightness Std Dev", "Frequency", data=all_electricity_std)
-
-    # plot_data("Settlements with No Electricity", "Pixel Brightness Std Dev", "Frequency", data=all_no_electricity_std)
-    
-    # plot_data("Settlements with Electricity", "Pixel Brightness Max", "Frequency", data=all_electricity_max)
-
-    # plot_data("Settlements with No Electricity", "Pixel Brightness Max", "Frequency", data=all_no_electricity_max)
-
-
-
-    # print(sorted(all_no_electricity_mean))
-    #     # if False:       
-    #     if len(electricity_chunk_metric_arr) > 0:
-    #         # should we do like some math stuff so uhhh. like for example lets say the pixel looks like
-    #         # we place like a higher emphasis on the 14 ? yk. bc i think averaging kind of loses the importance of the 14
-    #         # should we log all the values first? or uhhh opposite of log... 
-    #         # no i mean uhh each value inside a chunk (pixel)
-    #         # bc i know that u use log to minimize the effect of a slightly higher number so theres like
-    #         # some math concept of maximizing the effect i think.
-            
-    #         # [12, 12, 11]
-    #         # [11, 12, 13]
-    #         # [12, 13, 14]
-
-    #         print(gt_arr.attrs['parent_tile_id'])
-    #         # print('no electricity min max and max max', min(no_electricity_chunk_metric_arr), max(no_electricity_chunk_metric_arr))
-    #         # print('no electricity', sorted(no_electricity_chunk_metric_arr))
-    #         # print()
-    #         # print('electricity', sorted(electricity_chunk_metric_arr))
-    #         if np.mean(electricity_chunk_metric_arr) > np.mean(no_electricity_chunk_metric_arr):
-    #             print('mean electricity value > meam no electricity value')
-
-    #         # how print in like no like im printig the whole array rn do u see ^
-    #         # oh. i see what you mean.
-    #         # okay so. each value in the no electricity chunk max array corresponds to one gt_pixel?, has like a ground truth eacch
-    #         # ahh okay i was just thinking uhhh we look at the whole chunk and its ground truth
-    #         # bc its hard to analyze the data just
-            
-    #         # wait but these aren't chunks, they're the max value from each chunk
-    #         # wait what are you trying to do lol
-    #         # corresponds to the max pixel value for a given chunk that had a gt pixel value of 3
-    #         # oh if you want the chunk then we can go upp a bit
-    #         # print()
-    #         # print('electricity min max and max max', min(electricity_chunk_metric_arr), max(electricity_chunk_metric_arr))
-    #         # print(electricity_chunk_metric_arr)
-    #         print()
 
     # #             # if model predicted that a settlement exists for the current chunk
     # #             if prediction_pixel == 1:
@@ -260,9 +234,6 @@ def main(options):
     # #     print(f'tile_min and tile_max for {curr_tile}:', tile_min, tile_max)
 
     # # eval function
-
-
-
 
 if __name__ == "__main__":
     config = ESDConfig()
