@@ -27,6 +27,7 @@ class ESDConfig:
     raw_dir: Path = ROOT / "data" / "raw" / "Train"
     results_dir: Path = ROOT / "data" / "predictions" / MODEL
     intermediate_tiffs_dir: Path = ROOT / "data" / "intermediate_tiffs" / MODEL
+    final_tiffs_dir: Path = ROOT / "data" / "final_tiffs" / MODEL
     viirs_dir: Path = ROOT / "data" / "processed" / "Train" / "subtiles"
     selected_bands = {
         SatelliteType.VIIRS: ["0"],
