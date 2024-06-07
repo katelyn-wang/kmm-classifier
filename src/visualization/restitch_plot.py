@@ -32,7 +32,7 @@ def restitch_and_save_to_tiff(
         model=model,
     )
 
-    y_pred = prediction[0].argmax(axis=0)
+    y_pred = prediction[0][0].astype(int)
 
     if results_dir is None:
         plt.show()
