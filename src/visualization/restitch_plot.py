@@ -73,7 +73,7 @@ def restitch_and_plot_randforest(
 
     y_pred = prediction[0][0].astype(int)
     cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
-        "Settlements", np.array(["#5C4033", "#808080", "#ffff00", "#b266ff"]), N=4
+        "Settlements", np.array(["#808080", "#5C4033", "#ffff00", "#b266ff"]), N=4
     )
 
     fig, axs = plt.subplots(nrows=1, ncols=3)
@@ -101,8 +101,8 @@ def restitch_and_plot_randforest(
     cbar.set_ticks([0, 1, 2, 3])
     cbar.set_ticklabels(
         [
-            "Settlement",
             "Non-Settlement",
+            "Settlement",
             "N/A",
             "N/A",
         ]

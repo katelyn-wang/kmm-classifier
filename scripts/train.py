@@ -128,11 +128,15 @@ def train(options: ESDConfig):
     # run trainer.fit
     trainer.fit(model=model, datamodule=datamodule)
 
-    # if running random forest, save the model and checkpoint and print average validation accuracy
+    # if running random forest, save the model and checkpoint and print validation and f1
     if options.model_type == "RandomForestClassifier":
         model.save_model(ROOT / "models" / options.model_type / 'random_forest_model.pkl')
         trainer.save_checkpoint(ROOT / "models" / options.model_type / "last.ckpt")
-        print("Average Validation Accuracy:", model.avg_val_accuracy())
+        print(f"Average Validation Metrics:")
+        print(f"Accuracy: {model.avg_val_accuracy():.4f}")
+        print(f"F1 Score: {model.avg_f1_score():.4f}")
+        print(f"Precision: {model.avg_precision():.4f}")
+        print(f"Recall: {model.avg_recall():.4f}")
 
 if __name__ == "__main__":
     # load dataclass arguments from yml file
@@ -206,6 +210,34 @@ if __name__ == "__main__":
         help="Kernel size of the convolutions",
         type=int,
         default=config.kernel_size,
+    )
+
+    parser.add_argument(
+        "--fit_frequency",
+        help="How often random forest is fit",
+        type=int,
+        default=config.fit_frequency,
+    )
+
+    parser.add_argument(
+        "--min_samples_leaf",
+        help="Random Forest min samples leaf",
+        type=int,
+        default=config.min_samples_leaf,
+    )
+
+    parser.add_argument(
+        "--min_samples_split",
+        help="Min number of samples to split in random forest",
+        type=int,
+        default=config.min_samples_split,
+    )
+
+    parser.add_argument(
+        "--n_estimators",
+        help="Number of estimators in random forest",
+        type=int,
+        default=config.n_estimators,
     )
 
     parse_args = parser.parse_args()

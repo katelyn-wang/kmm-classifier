@@ -5,6 +5,8 @@ from sklearn.ensemble import RandomForestClassifier
 import torchmetrics
 import pytorch_lightning as pl
 import joblib
+from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, \
+    recall_score, f1_score, roc_auc_score, matthews_corrcoef
 
 class RandomForest(pl.LightningModule):
     def __init__(self, n_estimators=100, max_depth=None, min_samples_split=2, min_samples_leaf=1, 
@@ -12,6 +14,8 @@ class RandomForest(pl.LightningModule):
                  **kwargs):
         
         super(RandomForest, self).__init__()
+
+        class_weights = [{0: 1, 1: 1.2} for _ in range(64)]
 
         self.model = RandomForestClassifier(
             n_estimators=n_estimators,
@@ -21,28 +25,30 @@ class RandomForest(pl.LightningModule):
             # max_features=max_features,    # sometimes hangs when I uncomment this?
             bootstrap=bootstrap,
             criterion=criterion,
+            class_weight=class_weights,
             random_state=random_state,
             warm_start=True
         )
         self.train_X = None
         self.train_y = None
 
-        weights = None # torch.tensor([1, 1.5], dtype=torch.float)
-        self.loss_fn = nn.CrossEntropyLoss(weight=weights)
-        self.accuracy = torchmetrics.Accuracy(task="binary", num_classes=2)
-
         self.automatic_optimization=False
-        self.training_step_count = 0
         self.n_estimators = n_estimators
         self.total_estimators = n_estimators    # incrementally update number of estimators at each fit
         self.fit_frequency = fit_frequency
 
+        self.accuracy = torchmetrics.Accuracy(task="binary", num_classes=2)
         self.agg_val_accuracy = 0
-        self.num_val_steps = 0
+        self.agg_f1_score = 0
+        self.agg_precision = 0
+        self.agg_recall = 0
+        self.agg_specificity = 0
+        self.val_step_count = 0
+        self.training_step_count = 0
     
     def training_step(self, batch, batch_idx):
         X, y = batch
-        y = y.to(torch.float32) # check if y has to be float. Can it be int?
+        y = y.to(torch.float32)
         if self.train_X is None:
             self.train_X = X.numpy()
             self.train_y = y.numpy()
@@ -75,11 +81,28 @@ class RandomForest(pl.LightningModule):
             print(f'Training Accuracy: {accuracy_train:.4f}')
             self.log("training/accuracy", accuracy_train, on_step=True)
 
+            self.print_metrics(y, y_pred_train)
+
+            if False:
+                # Predict probabilities rather than classes
+                # Using this method has lower accuracy than just directly predicting classes
+                probabilities = self.model.predict_proba(X_flattened)
+                probabilities_class_0 = np.array([array[:, 0] for array in probabilities])
+
+                probabilities_sample_1 = probabilities_class_0[:, 0].reshape(8,8)
+                probabilities_sample_2 = probabilities_class_0[:, 1].reshape(8,8)
+
+                # classify something as a settlement if it has over 0.8 probability of being that class
+                binary_sample_1 = (probabilities_sample_1 < 0.8).astype(int)
+                binary_sample_2 = (probabilities_sample_2 < 0.8).astype(int)
+
+                predictions = np.array([binary_sample_1, binary_sample_2])
+                print("predictions", predictions)
+
         return {'loss': torch.tensor(0.0)}
 
     # def on_train_epoch_end(self, outputs):
     #     self.model.fit(self.train_X, self.train_y)
-    #     # TODO: reset self.train_X and self.train_y to None?
 
     def validation_step(self, batch, batch_idx):
         # get sat_img and mask from batch
@@ -102,33 +125,23 @@ class RandomForest(pl.LightningModule):
         # reshape y_pred to match the shape of mask
         y_pred = y_pred.reshape(batch_size, mask.shape[1], mask.shape[2])
 
-        # print('mask', mask)
-        # print("pred", y_pred)
-
-        loss = self.loss_fn(y_pred, mask)
-        self.log("validation/loss", loss, on_step=True)
+        print('mask', mask)
+        print("pred", y_pred)
 
         accuracy = self.accuracy(y_pred, mask)
         print(f'Validation Accuracy: {accuracy:.4f}')
         self.log("validation/accuracy", accuracy, on_step=True)
 
-        # to keep track of overall accuracy
-        self.num_val_steps += 1
-        self.agg_val_accuracy += accuracy
+        self.print_metrics(mask, y_pred, is_validation=True)
 
-        return loss
+        # to keep track of number of validation steps to calculate averages
+        self.val_step_count += 1
+
+        return {'loss': torch.tensor(0.0)}
 
 
     def configure_optimizers(self):
         return None
-    
-    # def optimizer_step(self, epoch, batch_idx, optimizer, optimizer_closure= None):
-    #     print("custom optimizer running")
-    #     return
-    
-    # def backward(self, loss):
-    #     print("trying to go backwards")
-    #     return
 
     def forward(self, X):
         # needed to add this to get predictions for evaluate in restitch_plot
@@ -156,4 +169,96 @@ class RandomForest(pl.LightningModule):
         self.model = joblib.load(path)
 
     def avg_val_accuracy(self):
-        return self.agg_val_accuracy / self.num_val_steps
+        # ignore first 2 sanity check validation steps
+        return self.agg_val_accuracy / (self.val_step_count-2)
+    
+    def avg_f1_score(self):
+        return self.agg_f1_score / (self.val_step_count-2)
+    
+    def avg_precision(self):
+        return self.agg_precision / (self.val_step_count-2)
+    
+    def avg_recall(self):
+        return self.agg_recall / (self.val_step_count-2)
+    
+    def avg_specificity(self):
+        return self.agg_specificity / (self.val_step_count-2)
+
+
+    def print_metrics(self, y_true, y_pred, is_validation=False):
+        '''
+        Accuracy: correctly classified samples / total number of samples
+        
+        Precision: num true positives / num positive predictions made
+        
+        Recall (Sensitivity): proportion of true positive predictions out of all actual positive samples
+        
+        F1 Score: the harmonic mean of precision and recall
+        
+        Specificity: proportion of true negative predictions out of all actual negative samples
+        
+        ROC-AUC: measure of model's ability to distinguish between positive and negative samples 
+            across all possible threshold values
+            0.5 - predictions are random
+            1.0 - perfect classification
+
+        Matthews Correlation Coefficient: measure the quality of binary classifications
+            considering all four confusion matrix values
+             1 - perfect predictions
+             0 - random predictions
+            -1 - all incorrect predictions
+        '''
+
+        # convert to numpy and flatten tensors to work with sklearn metrics
+        y_np = y_true.detach().cpu().numpy().astype(int).flatten()
+        y_pred_np = y_pred.detach().cpu().numpy().astype(int).flatten()
+
+        cm = confusion_matrix(y_np, y_pred_np)
+        true_positives = cm[1,1]
+        true_negatives = cm[0,0]
+        false_positives = cm[0,1]
+        false_negatives = cm[1,0]
+
+        '''
+        Class 0: non-settlement
+        Class 1: settlement
+
+        True Positive: correctly predicts settlement
+        True Negative: correctly predicts non-settlement
+        False Positive: incorrectly predicts a non-settlement as a settlement
+        False Negative: incorrectly predicts a settlement as a non-settlement
+        '''
+
+        print("true_positives:", true_positives)
+        print("true_negatives:", true_negatives)
+        print("false_positives:", false_positives)
+        print("false_negatives:", false_negatives)
+
+        accuracy = accuracy_score(y_np, y_pred_np)
+        precision = precision_score(y_np, y_pred_np)
+        recall = recall_score(y_np, y_pred_np)
+        f1 = f1_score(y_np, y_pred_np)
+        specificity = true_negatives / (true_negatives + false_positives)
+
+        # Uncomment to print out more accuracy metrics
+
+        # print(f"accuracy: {accuracy:.4f}")
+        print(f"precision: {precision:.4f}")
+        print(f"recall: {recall:.4f}")
+        print(f"f1: {f1:.4f}")
+        print(f"specificity: {specificity:.4f}")
+
+        # if len(np.unique(y_np)) > 1 and len(np.unique(y_pred_np)) > 1:
+        #     # make sure both classes are present to calculate
+        #     print(f"roc_auc: {roc_auc_score(y_np, y_pred_np):.4f}")
+
+        # print(f"matthews_corrcoef: {matthews_corrcoef(y_np, y_pred_np):.4f}")
+        print("")
+
+        if is_validation and self.val_step_count >= 2:
+            # ignore first two sanity check validation steps
+            self.agg_val_accuracy += accuracy
+            self.agg_f1_score += f1
+            self.agg_precision += precision
+            self.agg_recall += recall
+            self.agg_specificity += specificity if not np.isnan(specificity) else 0.5
