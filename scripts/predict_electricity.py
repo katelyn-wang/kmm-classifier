@@ -6,7 +6,7 @@ sys.path.append(".")
 from src.esd_data.datamodule import ESDDataModule
 from src.models.supervised.satellite_module import ESDSegmentation
 from src.utilities import ESDConfig
-from src.visualization.restitch_plot import restitch_and_plot, restitch_and_save_to_tiff, restitch_and_plot_randforest
+from src.visualization.restitch_plot import restitch_and_save_to_tiff
 from src.preprocessing.file_utils import get_parent_tile_id
 import tifffile as tiff
 import numpy as np
@@ -15,70 +15,72 @@ from src.utilities import SatelliteType
 from src.preprocessing.preprocess_sat import maxprojection_viirs
 from src.models.supervised.random_forest_module import RandomForest
 
+from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, recall_score, f1_score
+
 ROOT = Path.cwd()
+
+TRAIN_OR_VAL = "Val" # Change to "Train" or "Val" based on which you want to evaluate on
 
 def evaluate_final_tiffs(options):
     accuracies = []
-    true_positives = []
-    false_positives = []
-    false_negatives = []
+    precisions = []
+    recalls = []
+    f1_scores = []
     
     final_tiles = list(options.final_tiffs_dir.glob("Tile*"))
     print(len(final_tiles))
     for final_tile_path in final_tiles:
-        curr_tile = str(final_tile_path).split('/')[-1].split('_')[0]
+        curr_tile = str(final_tile_path).split('\\')[-1].split('/')[-1].split('_')[0]
         curr_ground_truth_path = f"data/raw/Train/{curr_tile}/groundTruth.tif"
-        gt_img = tiff.imread(curr_ground_truth_path) - 1
+
+        # Create a new ground truth with two labels
+        #   class 1: settlements with no electricty
+        #   class 0: everything else
+        binary_gt_img = tiff.imread(curr_ground_truth_path)
+        binary_gt_img[binary_gt_img != 1] = 0
+
         final_img = tiff.imread(final_tile_path)
-        # print('original')
-        # print(gt_img)
-        # print('final')
+        # print('ground truth')
+        # print(binary_gt_img)
+        # print('final predictions')
         # print(final_img)
 
-        total_count = 0
-        total_positives = 0
-        total_negatives = 0
-        correct_count = 0
-        true_positive_count = 0
-        false_positive_count = 0
-        false_negative_count = 0
+        y_np = binary_gt_img.flatten()
+        y_pred_np = final_img.flatten()
 
-        img_dim_1, img_dim_2 = gt_img.shape
-        for i in range(img_dim_1):
-            for j in range(img_dim_2):
-                if final_img[i][j] == 1:
-                    if gt_img[i][j] == 1:
-                        true_positive_count += 1
-                        correct_count += 1
-                        total_positives += 1
-                        # print(total_positives)
-                    else:
-                        false_positive_count += 1
-                        total_negatives += 1
-                        pass # is wrong
-                else:
-                    if gt_img[i][j] == 1:
-                        false_negative_count += 1
-                        total_positives += 1
-                        # print(total_positives)
-                        pass # is wrong
-                    else:
-                        correct_count += 1
-                        total_negatives += 1
-                total_count += 1
-        print(f'Accuracy for {curr_tile}:', round(correct_count/total_count, 3))
-        accuracies.append(correct_count/total_count)
-        # print(total_positives, total_negatives)
-        if total_positives != 0:
-            true_positives.append(true_positive_count/total_positives)
-            false_negatives.append(false_negative_count/total_positives)
-        if total_negatives != 0:
-            false_positives.append(false_positive_count/total_negatives)
+        cm = confusion_matrix(y_np, y_pred_np)
+        true_positives = cm[1,1]
+        true_negatives = cm[0,0]
+        false_positives = cm[0,1]
+        false_negatives = cm[1,0]
 
-    print('Average accuracy', np.mean(accuracies))
-    print('Average true positive', round(np.mean(true_positives), 3))
-    print('Average false positive', round(np.mean(false_positives), 3))
-    print('Average false negatives', round(np.mean(false_negatives), 3))
+        accuracy = accuracy_score(y_np, y_pred_np)
+        precision = precision_score(y_np, y_pred_np)
+        recall = recall_score(y_np, y_pred_np)
+        f1 = f1_score(y_np, y_pred_np)
+
+        print(f"Metrics for {curr_tile}:\n")
+        print(f"    accuracy: {accuracy:.4f}")
+        print(f"    precision: {precision:.4f}")
+        print(f"    recall: {recall:.4f}")
+        print(f"    f1 score: {f1:.4f}'n")
+
+        print(f"    true positives: {true_positives}")
+        print(f"    true negatives: {true_negatives}")
+        print(f"    false positives: {false_positives}")
+        print(f"    false negatives: {false_negatives}\n")
+        
+        accuracies.append(accuracy)
+        precisions.append(precision)
+        recalls.append(recall)
+        f1_scores.append(f1)
+
+    print(f'Final Average Metrics:')
+    print(f' - Accuracy: {np.mean(accuracies):.4f}')
+    print(f' - Precision: {np.mean(precisions):.4f}')
+    print(f' - Recall: {np.mean(recalls):.4f}')
+    print(f' - F1 Score: {np.mean(f1_scores):.4f}\n')
+
 
 def main(options):
     # initialize datamodule
@@ -105,7 +107,7 @@ def main(options):
 
     # get a list of all processed tiles
     # processed_tiles = list(options.processed_dir.rglob("Tile*"))
-    processed_tiles = list(Path(options.processed_dir/"Train/subtiles").glob("Tile*"))
+    processed_tiles = list(Path(options.processed_dir/f"{TRAIN_OR_VAL}/subtiles").glob("Tile*"))
 
     if not (ROOT / "data" / "intermediate_tiffs" / options.model_type).exists():
         # for each tile
@@ -113,7 +115,7 @@ def main(options):
             # run restitch and plot
             restitch_and_save_to_tiff(
                 options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
-                results_dir=options.intermediate_tiffs_dir, accelerator=options.accelerator
+                results_dir=options.intermediate_tiffs_dir, accelerator=options.accelerator, train_or_val=TRAIN_OR_VAL
             )
 
         print('finished restitch and save to tiff')
@@ -123,8 +125,8 @@ def main(options):
     # get a list of all predictions
     prediction_tiles = list(options.intermediate_tiffs_dir.glob("Tile*"))
 
-    pixel_brightness_threshold = 14
-    brightness_percentage_threshold = 0.2
+    PIXEL_BRIGHTNESS_THRESHOLD = 14
+    BRIGHTNESS_PERCENTAGE_THRESHOLD = 0.2
     # pixels_per_chunk_to_be_electric = 10
 
     for tiff_file in prediction_tiles:
@@ -152,11 +154,11 @@ def main(options):
                 # if model predicted that a settlement exists for the current chunk
                 if prediction_pixel == 1:
 
-                    num_bright_pixels = (max_viirs_chunk >= pixel_brightness_threshold).sum()
-                    num_dim_pixels = (max_viirs_chunk < pixel_brightness_threshold).sum()
+                    num_bright_pixels = (max_viirs_chunk >= PIXEL_BRIGHTNESS_THRESHOLD).sum()
+                    num_dim_pixels = (max_viirs_chunk < PIXEL_BRIGHTNESS_THRESHOLD).sum()
                     bright_pixel_percentage = num_bright_pixels/(num_dim_pixels+num_bright_pixels)
                     
-                    if bright_pixel_percentage < brightness_percentage_threshold:
+                    if bright_pixel_percentage < BRIGHTNESS_PERCENTAGE_THRESHOLD:
                         predicted_img[i][j] = 1
                     else:
                         predicted_img[i][j] = 0

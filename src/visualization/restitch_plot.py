@@ -19,13 +19,14 @@ def restitch_and_save_to_tiff(
     satellite_type: SatelliteType = SatelliteType.S2,
     selected_bands: List = ["04", "03", "02"],
     results_dir: Path = None,
+    train_or_val: str = "Train"
 ):
     """
     Plots the 1) rgb satellite image 2) ground truth 3) model prediction in one row.
 
     """
     subtile, prediction = restitch_eval(
-        processed_dir=options.processed_dir / "Train",
+        processed_dir=options.processed_dir / train_or_val,
         parent_tile_id=parent_tile_id,
         accelerator=accelerator,
         datamodule=datamodule,
