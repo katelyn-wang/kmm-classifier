@@ -15,14 +15,13 @@ class RandomForest(pl.LightningModule):
         
         super(RandomForest, self).__init__()
 
-        class_weights = [{0: 1, 1: 1.2} for _ in range(64)]
+        class_weights = [{0: 1, 1: 2} for _ in range(16)]  # slice_size ** 2
 
         self.model = RandomForestClassifier(
             n_estimators=n_estimators,
             max_depth=max_depth,
             min_samples_split=min_samples_split,
             min_samples_leaf=min_samples_leaf,
-            # max_features=max_features,    # sometimes hangs when I uncomment this?
             bootstrap=bootstrap,
             criterion=criterion,
             class_weight=class_weights,
@@ -45,6 +44,7 @@ class RandomForest(pl.LightningModule):
         self.agg_specificity = 0
         self.val_step_count = 0
         self.training_step_count = 0
+        self.count = 0
     
     def training_step(self, batch, batch_idx):
         X, y = batch
@@ -155,9 +155,10 @@ class RandomForest(pl.LightningModule):
         
         # Get predictions
         predictions = self.model.predict(X_flat)
+        n = int(predictions.shape[1] ** 0.5)
         
         # Convert predictions to a tensor and reshape appropriately
-        predictions_tensor = torch.tensor(predictions, dtype=torch.float32).view(1,1,8,8)
+        predictions_tensor = torch.tensor(predictions, dtype=torch.float32).view(1,1,n,n)
         
         return predictions_tensor
     
@@ -173,13 +174,13 @@ class RandomForest(pl.LightningModule):
         return self.agg_val_accuracy / (self.val_step_count-2)
     
     def avg_f1_score(self):
-        return self.agg_f1_score / (self.val_step_count-2)
+        return self.agg_f1_score / (self.count)
     
     def avg_precision(self):
-        return self.agg_precision / (self.val_step_count-2)
+        return self.agg_precision / (self.count)
     
     def avg_recall(self):
-        return self.agg_recall / (self.val_step_count-2)
+        return self.agg_recall / (self.count)
     
     def avg_specificity(self):
         return self.agg_specificity / (self.val_step_count-2)
@@ -214,10 +215,16 @@ class RandomForest(pl.LightningModule):
         y_pred_np = y_pred.detach().cpu().numpy().astype(int).flatten()
 
         cm = confusion_matrix(y_np, y_pred_np)
-        true_positives = cm[1,1]
-        true_negatives = cm[0,0]
-        false_positives = cm[0,1]
-        false_negatives = cm[1,0]
+        if cm.shape[0] == 1:  # Handle single class case
+            true_positives = 0
+            true_negatives = cm[0, 0]
+            false_positives = 0
+            false_negatives = 0
+        else:
+            true_positives = cm[1,1]
+            true_negatives = cm[0,0]
+            false_positives = cm[0,1]
+            false_negatives = cm[1,0]
 
         '''
         Class 0: non-settlement
@@ -258,7 +265,11 @@ class RandomForest(pl.LightningModule):
         if is_validation and self.val_step_count >= 2:
             # ignore first two sanity check validation steps
             self.agg_val_accuracy += accuracy
-            self.agg_f1_score += f1
-            self.agg_precision += precision
-            self.agg_recall += recall
             self.agg_specificity += specificity if not np.isnan(specificity) else 0.5
+
+            if true_positives + false_negatives != 0:
+                # only add if there are true samples
+                self.count += 1
+                self.agg_f1_score += f1
+                self.agg_precision += precision
+                self.agg_recall += recall

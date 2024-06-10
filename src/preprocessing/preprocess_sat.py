@@ -343,7 +343,7 @@ def maxprojection_viirs(data_array: xr.DataArray) -> xr.DataArray:
     return max_viirs_array
 
 
-# Added these band combinations as new Satellite Types
+# TODO (Extra): add this band combination as new Satellite Types to use for training if desired
 def urban_index_sentinel2(data_array: xr.DataArray) -> xr.DataArray:
     """
     Calculate the Urban Index for Sentinel-2 data.
@@ -373,6 +373,7 @@ def urban_index_sentinel2(data_array: xr.DataArray) -> xr.DataArray:
     return urban_index
 
 
+# TODO (Extra): add this band combination as a new satellite type to use for training if desired
 def false_color_composite_sentinel2(data_array: xr.DataArray) -> xr.DataArray:
     """
     Create a false-color composite for Sentinel-2 data.

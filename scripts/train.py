@@ -128,7 +128,7 @@ def train(options: ESDConfig):
     # run trainer.fit
     trainer.fit(model=model, datamodule=datamodule)
 
-    # if running random forest, save the model and checkpoint and print validation and f1
+    # if running random forest, save the model and checkpoint and print validation metrics
     if options.model_type == "RandomForestClassifier":
         model.save_model(ROOT / "models" / options.model_type / 'random_forest_model.pkl')
         trainer.save_checkpoint(ROOT / "models" / options.model_type / "last.ckpt")
