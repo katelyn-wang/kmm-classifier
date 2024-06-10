@@ -20,6 +20,7 @@ from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, r
 ROOT = Path.cwd()
 
 TRAIN_OR_VAL = "Val" # Change to "Train" or "Val" based on which you want to evaluate on
+IS_RANDOM_FOREST= True  # Change to False if running SegCNN, FCNResnet, or UNet
 
 def evaluate_final_tiffs(options):
     accuracies = []
@@ -40,10 +41,10 @@ def evaluate_final_tiffs(options):
         binary_gt_img[binary_gt_img != 1] = 0
 
         final_img = tiff.imread(final_tile_path)
-        # print('ground truth')
-        # print(binary_gt_img)
-        # print('final predictions')
-        # print(final_img)
+        print('ground truth')
+        print(binary_gt_img)
+        print('final predictions')
+        print(final_img)
 
         y_np = binary_gt_img.flatten()
         y_pred_np = final_img.flatten()
@@ -63,7 +64,7 @@ def evaluate_final_tiffs(options):
         print(f"    accuracy: {accuracy:.4f}")
         print(f"    precision: {precision:.4f}")
         print(f"    recall: {recall:.4f}")
-        print(f"    f1 score: {f1:.4f}'n")
+        print(f"    f1 score: {f1:.4f}\n")
 
         print(f"    true positives: {true_positives}")
         print(f"    true negatives: {true_negatives}")
@@ -115,7 +116,8 @@ def main(options):
             # run restitch and plot
             restitch_and_save_to_tiff(
                 options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
-                results_dir=options.intermediate_tiffs_dir, accelerator=options.accelerator, train_or_val=TRAIN_OR_VAL
+                results_dir=options.intermediate_tiffs_dir, accelerator=options.accelerator, train_or_val=TRAIN_OR_VAL,
+                is_random_forest=IS_RANDOM_FOREST
             )
 
         print('finished restitch and save to tiff')

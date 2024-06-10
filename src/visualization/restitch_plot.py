@@ -16,15 +16,10 @@ def restitch_and_save_to_tiff(
     model,
     parent_tile_id: str,
     accelerator: str,
-    satellite_type: SatelliteType = SatelliteType.S2,
-    selected_bands: List = ["04", "03", "02"],
     results_dir: Path = None,
-    train_or_val: str = "Train"
+    train_or_val: str = "Train",
+    is_random_forest = True
 ):
-    """
-    Plots the 1) rgb satellite image 2) ground truth 3) model prediction in one row.
-
-    """
     subtile, prediction = restitch_eval(
         processed_dir=options.processed_dir / train_or_val,
         parent_tile_id=parent_tile_id,
@@ -33,7 +28,12 @@ def restitch_and_save_to_tiff(
         model=model,
     )
 
-    y_pred = prediction[0][0].astype(int)
+    if is_random_forest:
+        # random forest predictions already given and 0s and 1s
+        y_pred = prediction[0][0].astype(int)
+    else:
+        # segcnn, fcnresnet, and unet predictions given as class probabilities
+        y_pred = prediction[0].argmax(axis=0)
 
     if results_dir is None:
         plt.show()

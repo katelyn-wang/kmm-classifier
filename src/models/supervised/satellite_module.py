@@ -23,7 +23,6 @@ class ESDSegmentation(pl.LightningModule):
         self.in_channels = in_channels
         self.out_channels = out_channels
         self.learning_rate = learning_rate
-        print('learning_rate', self.learning_rate)
 
         # if the model type is segmentation_cnn, initalize a unet as self.model
         if model_type =='SegmentationCNN':
@@ -43,7 +42,7 @@ class ESDSegmentation(pl.LightningModule):
             self.model = RandomForestClassifier(**model_params)
         
         # initialize the accuracy metrics for the semantic segmentation task
-        weights = None # torch.tensor([1, 1.5, 3, 10], dtype=torch.float)
+        weights = torch.tensor([1, 2], dtype=torch.float)
         self.loss_fn = nn.CrossEntropyLoss(weight=weights)
         self.accuracy = torchmetrics.Accuracy(task="multiclass", num_classes=out_channels)
         self.f1 = torchmetrics.F1Score(task="multiclass", num_classes=out_channels)
@@ -84,14 +83,14 @@ class ESDSegmentation(pl.LightningModule):
         # get the class with the highest probability
         final_class = torch.argmax(y_pred, dim=1)
         # evaluate each accuracy metric and log it in wandb
-
+        # print("mask", mask)
         print("final class", final_class)
         
         # Evaulate and log jaccard index, accuracy, AUC, f1-score
-        self.log("validation/jaccard_index", self.jaccard_index(final_class, mask))
-        self.log("validation/accuracy", self.accuracy(final_class, mask))
-        self.log("validation/f1", self.f1(final_class, mask))
-        self.log("validation/auc", self.auc(y_pred, mask))
+        # self.log("validation/jaccard_index", self.jaccard_index(final_class, mask))
+        # self.log("validation/accuracy", self.accuracy(final_class, mask))
+        # self.log("validation/f1", self.f1(final_class, mask))
+        # self.log("validation/auc", self.auc(y_pred, mask))
         
         loss = self.loss_fn(y_pred, mask)
         self.log("validation/loss", loss)
