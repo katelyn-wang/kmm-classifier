@@ -8,12 +8,15 @@ from src.models.supervised.satellite_module import ESDSegmentation
 from src.utilities import ESDConfig
 from src.visualization.restitch_plot import restitch_and_save_to_tiff
 from src.preprocessing.file_utils import get_parent_tile_id
-import tifffile as tiff
-import numpy as np
 from src.preprocessing.file_utils import load_satellite
 from src.utilities import SatelliteType
 from src.preprocessing.preprocess_sat import maxprojection_viirs
 from src.models.supervised.random_forest_module import RandomForest
+
+import tifffile as tiff
+import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
 
 from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, recall_score, f1_score
 
@@ -81,6 +84,105 @@ def evaluate_final_tiffs(options):
     print(f' - Precision: {np.mean(precisions):.4f}')
     print(f' - Recall: {np.mean(recalls):.4f}')
     print(f' - F1 Score: {np.mean(f1_scores):.4f}\n')
+
+
+
+def plot_results(options):
+    '''
+    Plot Electricity Ground Truth and Predictions & Final Combined Ground Truth and Predictions
+    for validation tiles to be saved to the data/final_tiffs folder
+    '''
+
+    settlement_tiles = list(options.intermediate_tiffs_dir.glob("Tile*"))
+    PIXEL_BRIGHTNESS_THRESHOLD = 14
+    BRIGHTNESS_PERCENTAGE_THRESHOLD = 0.2
+
+    for tiff_file in settlement_tiles:
+        predicted_img = tiff.imread(tiff_file)      # combined settlement and electricity predictions
+        electricity_prediction = tiff.imread(tiff_file) # keep track just the electricity predictions
+
+        curr_tile = get_parent_tile_id(tiff_file).split('.tif')[0]
+        curr_ground_truth_path = f"data/raw/Train/{curr_tile}/groundTruth.tif"
+
+        # get max_viirs projection file using curr_tile
+        raw_viirs_path = "data/raw/Train/"+curr_tile
+        raw_viirs_file = load_satellite(Path(raw_viirs_path), SatelliteType.VIIRS)
+        max_projection_viirs_arr = maxprojection_viirs(raw_viirs_file).values[0][0]
+
+        # print(predicted_img.shape, max_projection_viirs_arr.shape)
+        predict_dim_1, predict_dim_2 = predicted_img.shape
+        # tile_min, tile_max = 0, 0
+        for i in range(predict_dim_1):
+            for j in range(predict_dim_2):
+                prediction_pixel = predicted_img[i][j] # 0 or 1
+                start_i = 50*i
+                end_i = 50*(i+1)
+                start_j = 50*j
+                end_j = 50*(j+1)
+                max_viirs_chunk = max_projection_viirs_arr[start_i:end_i, start_j:end_j]
+
+                num_bright_pixels = (max_viirs_chunk >= PIXEL_BRIGHTNESS_THRESHOLD).sum()
+                num_dim_pixels = (max_viirs_chunk < PIXEL_BRIGHTNESS_THRESHOLD).sum()
+                bright_pixel_percentage = num_bright_pixels/(num_dim_pixels+num_bright_pixels)
+
+                # if model predicts no electricity
+                if bright_pixel_percentage < BRIGHTNESS_PERCENTAGE_THRESHOLD:
+                    electricity_prediction[i][j] = 1
+
+                    # if settlement was predicted for that pixel
+                    if prediction_pixel == 1:
+                        predicted_img[i][j] = 1
+                    else: 
+                        predicted_img[i][j] = 0
+                else:
+                    electricity_prediction[i][j] = 0
+                    predicted_img[i][j] = 0
+
+        # Create a new ground truth with two labels
+        #   class 1: settlements with no electricty
+        #   class 0: everything else
+        combined_gt_img = tiff.imread(curr_ground_truth_path)
+        combined_gt_img[combined_gt_img != 1] = 0
+
+        # create a ground truth image for electricity
+        #   class 1: no electricity
+        #   class 0: has electricity
+        electricity_gt_img = tiff.imread(curr_ground_truth_path)
+        electricity_gt_img[electricity_gt_img == 1] = 1
+        electricity_gt_img[electricity_gt_img == 2] = 1
+        electricity_gt_img[electricity_gt_img == 3] = 0
+        electricity_gt_img[electricity_gt_img == 4] = 0
+
+        elec_cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
+            "Electricity", np.array(["#f0e371", "#bd6666"]), N=2
+            # yellow for electricity (0), pink for no electricity (1)
+        )
+        # Normalize the data to ensure values are between 0 and 1
+        norm = matplotlib.colors.BoundaryNorm([0, 0.5, 1], elec_cmap.N)
+
+        fig, axs = plt.subplots(nrows=2, ncols=2)
+        axs[0,0].set_title("Electricity GT")
+        axs[0,0].imshow(electricity_gt_img, cmap=elec_cmap, norm=norm)
+        axs[0,1].set_title("Electricity Predictions")
+        axs[0,1].imshow(electricity_prediction, cmap=elec_cmap, norm=norm)
+
+        combined_cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
+            "Combined", np.array(["#aba782", "#690101"]), N=2
+            # yellow-gray for everything else (0), burgundy for settlements w/o electricity (1)
+        )
+
+        axs[1,0].set_title("Combined GT")
+        axs[1,0].imshow(combined_gt_img, cmap=combined_cmap)
+        axs[1,1].set_title("Combined Predictions")
+        axs[1,1].imshow(predicted_img, cmap=combined_cmap)
+
+        # save the images to the final tiffs folder
+        Path(options.final_tiffs_dir.parent).mkdir(exist_ok=True)
+        Path(options.final_tiffs_dir).mkdir(exist_ok=True)
+        Path(options.final_tiffs_dir / f"Plot_{curr_tile}.png").touch(exist_ok=True)
+        fig.savefig(options.final_tiffs_dir / f"Plot_{curr_tile}.png", format="png")
+        plt.close()
+    
 
 
 def main(options):
@@ -177,6 +279,7 @@ def main(options):
         # print(predicted_img)
     
     evaluate_final_tiffs(options)
+    # plot_results(options)     # uncomment to plot results
 
 
 

@@ -77,7 +77,6 @@ def train(options: ESDConfig):
             max_depth = options.max_depth,
             min_samples_split = options.min_samples_split,
             min_samples_leaf = options.min_samples_leaf,
-            max_features = options.max_features,
             bootstrap = options.bootstrap,
             criterion = options.criterion,
             random_state = options.seed,
