@@ -228,7 +228,6 @@ def main(options):
 
     PIXEL_BRIGHTNESS_THRESHOLD = 14
     BRIGHTNESS_PERCENTAGE_THRESHOLD = 0.2
-    # pixels_per_chunk_to_be_electric = 10
 
     for tiff_file in prediction_tiles:
         predicted_img = tiff.imread(tiff_file)
@@ -240,9 +239,7 @@ def main(options):
         raw_viirs_file = load_satellite(Path(raw_viirs_path), SatelliteType.VIIRS)
         max_projection_viirs_arr = maxprojection_viirs(raw_viirs_file).values[0][0]
 
-        # print(predicted_img.shape, max_projection_viirs_arr.shape)
         predict_dim_1, predict_dim_2 = predicted_img.shape
-        # tile_min, tile_max = 0, 0
         for i in range(predict_dim_1):
             for j in range(predict_dim_2):
                 prediction_pixel = predicted_img[i][j] # 0 or 1
@@ -269,11 +266,7 @@ def main(options):
         # predicted_img has finished processing
         Path(options.final_tiffs_dir.parent).mkdir(exist_ok=True)
         Path(options.final_tiffs_dir).mkdir(exist_ok=True)
-        # print(curr_tile)
         tiff.imwrite(options.final_tiffs_dir / f"{curr_tile}_final.tif", predicted_img)
-    
-        # visualize final_tiffs
-        # print(predicted_img)
     
     evaluate_final_tiffs(options)
     # plot_results(options)     # uncomment to plot results
