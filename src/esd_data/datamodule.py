@@ -34,7 +34,7 @@ from src.preprocessing.preprocess_sat import (
 from src.preprocessing.subtile import Subtile
 from src.utilities import SatelliteType
 
-IS_BINARY_SEGMENTATION = False
+IS_BINARY_SEGMENTATION = True
 
 # given
 def collate_fn(batch):

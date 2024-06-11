@@ -9,7 +9,7 @@ import xarray as xr
 sys.path.append(".")
 from src.utilities import SatelliteType
 
-IS_BINARY_SEGMENTATION = False
+IS_BINARY_SEGMENTATION = True
 
 class Subtile:
     def __init__(
