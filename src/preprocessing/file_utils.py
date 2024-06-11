@@ -414,7 +414,6 @@ def load_satellite(tile_dir: Path, satellite_type: SatelliteType) -> xr.DataArra
         date_dimension.append(np.stack(band_dimension))
         
     # np.stack the date dimension list to create a 4D array with dimensions (date, band, height, width)
-    # print('date_dimension', date_dimension)
     stacked_array = np.stack(date_dimension)
 
     # An xarray is a wrapper for the np.ndarray, allowing us to store data about data

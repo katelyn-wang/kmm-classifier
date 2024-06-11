@@ -13,12 +13,10 @@ from src.utilities import ESDConfig, PROJ_NAME
 def main():
     wandb.init(project=PROJ_NAME)
     print(wandb.config)
-    # options = ESDConfig(**wandb.config)
     options = ESDConfig(
         batch_size=wandb.config['batch_size'],
         max_epochs=wandb.config['epochs'],
         learning_rate=wandb.config['learning_rate'],
-        # can't specify optimizer?
     )
     train(options)
 

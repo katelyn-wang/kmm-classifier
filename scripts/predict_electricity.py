@@ -109,9 +109,7 @@ def plot_results(options):
         raw_viirs_file = load_satellite(Path(raw_viirs_path), SatelliteType.VIIRS)
         max_projection_viirs_arr = maxprojection_viirs(raw_viirs_file).values[0][0]
 
-        # print(predicted_img.shape, max_projection_viirs_arr.shape)
         predict_dim_1, predict_dim_2 = predicted_img.shape
-        # tile_min, tile_max = 0, 0
         for i in range(predict_dim_1):
             for j in range(predict_dim_2):
                 prediction_pixel = predicted_img[i][j] # 0 or 1
@@ -209,13 +207,12 @@ def main(options):
     model.eval()
 
     # get a list of all processed tiles
-    # processed_tiles = list(options.processed_dir.rglob("Tile*"))
     processed_tiles = list(Path(options.processed_dir/f"{TRAIN_OR_VAL}/subtiles").glob("Tile*"))
 
     if not (ROOT / "data" / "intermediate_tiffs" / options.model_type).exists():
         # for each tile
         for tile in processed_tiles:
-            # run restitch and plot
+            # restitch the plots and save the predictions to tiff files
             restitch_and_save_to_tiff(
                 options=options, datamodule=datamodule, model=model, parent_tile_id=get_parent_tile_id(tile), 
                 results_dir=options.intermediate_tiffs_dir, accelerator=options.accelerator, train_or_val=TRAIN_OR_VAL,

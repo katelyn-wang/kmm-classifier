@@ -24,7 +24,6 @@ def print_chunk(chunk):
         print(row)
 
 def plot_histogram(ax, title, x_label, y_label, data=[], bins=[]):
-    # bins = [x for x in range(int(min(data)), int(max(data)))] # for calculating bins w/o ignoring outliers
     ax.hist(data, bins=bins, edgecolor='black')
     ax.set_title(title)
     ax.set_xlabel(x_label)
