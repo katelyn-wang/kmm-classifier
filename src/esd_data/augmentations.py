@@ -203,7 +203,8 @@ class RandomHFlip(object):
             # also flip the mask (not per band, just directly on the mask)
             mask = cv2.flip(mask, 1)
 
-
+            
+        # return the {X : img, y : mask}
         return {'X': img, 'y': mask}
 
 

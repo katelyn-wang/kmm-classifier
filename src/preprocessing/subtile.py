@@ -134,7 +134,6 @@ class Subtile:
                 / f"{SatelliteType.GT.value}.nc"
             )
 
-
     def save(self, directory_to_save: Path) -> None:
         """
         Saves the subtiles of the parent tile to:
