@@ -34,6 +34,7 @@ from src.preprocessing.preprocess_sat import (
 from src.preprocessing.subtile import Subtile
 from src.utilities import SatelliteType
 
+IS_BINARY_SEGMENTATION = False
 
 # given
 def collate_fn(batch):
@@ -114,8 +115,6 @@ class ESDDataModule(pl.LightningDataModule):
         self.train_dir = self.processed_dir / "Train"
         self.val_dir = self.processed_dir / "Val"
 
-        self.is_binary_segmentation = True
-
     # given
     def load_and_preprocess(
         self,
@@ -159,7 +158,10 @@ class ESDDataModule(pl.LightningDataModule):
                 maxprojection_viirs(load_satellite(tile_dir, SatelliteType.VIIRS))
             )
 
-        return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT), load_satellite(tile_dir, SatelliteType.GT_COMBINED)
+        if IS_BINARY_SEGMENTATION:
+            return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT), load_satellite(tile_dir, SatelliteType.GT_COMBINED)
+        else:
+            return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT)
 
     def prepare_data(self) -> None:
         """
@@ -200,10 +202,13 @@ class ESDDataModule(pl.LightningDataModule):
             for tile_dir in tqdm(list(tile_dirs_train), desc="Processing train tiles"):
 
                 # get the data array list and gt data array from load_and_preprocess
-                data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                if IS_BINARY_SEGMENTATION:
+                    data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                else:
+                    data_array_list, gt = self.load_and_preprocess(tile_dir)
 
                 # create a subtile, passing the data array list, gt data array, and the slice size
-                if self.is_binary_segmentation:
+                if IS_BINARY_SEGMENTATION:
                     subtile = Subtile(data_array_list, gt_combined, self.slice_size)
                 else:
                     subtile = Subtile(data_array_list, gt, self.slice_size)
@@ -216,10 +221,13 @@ class ESDDataModule(pl.LightningDataModule):
             for tile_dir in tqdm(list(tile_dirs_val), desc="Processing validation tiles"):
 
                 # get the data array list and gt data array from load_and_preprocess
-                data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                if IS_BINARY_SEGMENTATION:
+                    data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                else:
+                    data_array_list, gt = self.load_and_preprocess(tile_dir)
 
                 # create a subtile, passing the data array list, gt data array, and the slice size
-                if self.is_binary_segmentation:
+                if IS_BINARY_SEGMENTATION:
                     subtile = Subtile(data_array_list, gt_combined, self.slice_size)
                 else:
                     subtile = Subtile(data_array_list, gt, self.slice_size)
