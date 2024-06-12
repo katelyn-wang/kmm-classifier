@@ -18,6 +18,11 @@
   
 2. Classify settlements as having **electricity** or **no electricity** using VIIRS nighttime data
 
+## Architecture
+
+![CS 175 Final Pipeline (4)](https://github.com/cs175cv-s2024/final-project-kmm-classifier/assets/92563733/f80e1dd7-0d9b-4ba8-ad0e-4d57c708b6b8)
+
+
 ## To-Dos
 #### Random Forest Classifier
 - [ ] Create a new file called `random_forest_classifier.py` inside `models/supervised`, which contains our PyTorch implementation of random forest model
