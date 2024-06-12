@@ -65,9 +65,9 @@ pip install -r requirements.txt
 
 This will successfuly set up the repository for use. 
 
-Next, download the necessary data from this [link](https://drive.google.com/file/d/1mVDV9NkmyfZbkSiD5lkskv_MwOuYxiog/view), and place the Train data into a directory titled `data/raw`. 
+Next, download the necessary data from the [2021 IEEE GRSS Dataset](https://drive.google.com/file/d/1mVDV9NkmyfZbkSiD5lkskv_MwOuYxiog/view), and place the Train data into a directory titled `data/raw/Train`. 
 
-To prepare the data for the binary segmentation task, make sure to run `extra_utils.py` before anything else.
+To prepare the data for the binary segmentation task, make sure to run `scripts/extra_utils.py` before anything else.
 
 Now, you can train any of the models provided by setting flags in the command to run the program. Notably, you can set the model of Random Forest Classifier by setting the flag `--model_type: RandomForestClassifier`. With the model_type flag plus any additional desired parameters, run `python3 scripts/train.py`. This should produce a `.ckpt` file under the models directory. 
 
