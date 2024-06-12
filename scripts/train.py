@@ -21,7 +21,6 @@ ROOT = Path.cwd()
 
 
 def train(options: ESDConfig):
-    # TODO: figure out if it comes before or after initializing wandb
     wandb.finish()
     # initialize wandb
     wandb.init(project=PROJ_NAME, config=options)
@@ -56,20 +55,12 @@ def train(options: ESDConfig):
             "kernel_size": options.kernel_size
         }
     elif options.model_type == "FCNResnetTransfer":
-        pass # scale factor not in options?
+        pass
     elif options.model_type == "UNet":
         model_params = {
             "n_encoders": options.n_encoders,
             "embedding_size": options.embedding_size
         }
-    # elif options.model_type == "RandomForestClassifier":
-    #     model_params = {
-    #         "n_estimators": options.n_estimators,
-    #         "max_depth": options.max_depth,
-    #         "min_samples_split": options.min_samples_split,
-    #         "min_samples_leaf": options.min_samples_leaf,
-    #         "random_state": options.seed
-    #     }
 
     if options.model_type == "RandomForestClassifier":
         model = RandomForest(

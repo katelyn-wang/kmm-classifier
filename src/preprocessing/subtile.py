@@ -9,6 +9,7 @@ import xarray as xr
 sys.path.append(".")
 from src.utilities import SatelliteType
 
+IS_BINARY_SEGMENTATION = True
 
 class Subtile:
     def __init__(
@@ -28,7 +29,6 @@ class Subtile:
         self.ground_truth = ground_truth
         self.slice_size = slice_size
         self.parent_tile_id = satellite_list[0].attrs["parent_tile_id"] if parent_tile_id == None else parent_tile_id
-        self.is_binary_segmentation = True
 
     def __calculate_slice_index(self, x: int, y: int, slice_size: tuple, length: tuple):
         # calculate the start and end indices for the slice based
@@ -119,7 +119,7 @@ class Subtile:
         x: int,
         y: int,
     ):
-        if self.is_binary_segmentation:
+        if IS_BINARY_SEGMENTATION:
             subtiled_ground_truth.to_netcdf(
                 subtile_directory
                 / subtiled_ground_truth.attrs["parent_tile_id"]
@@ -226,7 +226,6 @@ class Subtile:
         Returns:
             List[xr.DataArray]
         """
-        is_binary_segmentation = True
 
         list_of_subtiled_data_array = list()
         for satellite_type in satellite_type_list:
@@ -238,7 +237,7 @@ class Subtile:
             list_of_subtiled_data_array.append(data_array)
 
         if has_gt:
-            if is_binary_segmentation:
+            if IS_BINARY_SEGMENTATION:
                 gt_data_array = xr.load_dataarray(
                     directory_to_load / f"{SatelliteType.GT_COMBINED.value}.nc"
                 )
@@ -276,7 +275,7 @@ class Subtile:
 
         # add the ground truth to the satellite_type_list so this
         # operation below will retrieve it for us
-        if self.is_binary_segmentation:
+        if IS_BINARY_SEGMENTATION:
             satellite_type_list_with_gt = satellite_type_list + [SatelliteType.GT_COMBINED]
         else:
             satellite_type_list_with_gt = satellite_type_list + [SatelliteType.GT]

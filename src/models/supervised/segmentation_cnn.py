@@ -153,7 +153,6 @@ class SegmentationCNN(nn.Module):
         # for each encoder, run x through the encoder
         for encoder in self.encoders:
             X = encoder.forward(X)
-            # print('curr X size', X.size())
         
         # for the decoder, run x through that layer
         y_pred = self.decoder.forward(X)

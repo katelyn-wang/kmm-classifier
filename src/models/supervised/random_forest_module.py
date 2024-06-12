@@ -101,9 +101,6 @@ class RandomForest(pl.LightningModule):
 
         return {'loss': torch.tensor(0.0)}
 
-    # def on_train_epoch_end(self, outputs):
-    #     self.model.fit(self.train_X, self.train_y)
-
     def validation_step(self, batch, batch_idx):
         # get sat_img and mask from batch
         sat_img, mask = batch
@@ -124,9 +121,6 @@ class RandomForest(pl.LightningModule):
 
         # reshape y_pred to match the shape of mask
         y_pred = y_pred.reshape(batch_size, mask.shape[1], mask.shape[2])
-
-        print('mask', mask)
-        print("pred", y_pred)
 
         accuracy = self.accuracy(y_pred, mask)
         print(f'Validation Accuracy: {accuracy:.4f}')

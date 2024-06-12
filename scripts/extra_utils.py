@@ -34,13 +34,11 @@ def combine_classes_and_save_gt():
     for i in range(1, 61):
         curr_ground_truth_path = f"data/raw/Train/Tile{i}/groundTruth.tif"
         img = tiff.imread(curr_ground_truth_path)
-        # print('original img', img)
         img[img == 1] = 3   # combine settlements
         img[img == 2] = 4   # combine non-settlements
 
         img[img == 3] = 2   # set settlements to be class 2 (later 1)
         img[img == 4] = 1   # set non-settlements to be class 1 (later 0)
-        # print('modified img', img)
         tiff.imwrite(f"data/raw/Train/Tile{i}/groundTruth_combined.tif", img)
 
 if __name__ == '__main__':

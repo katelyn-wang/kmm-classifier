@@ -244,11 +244,8 @@ class UNet(nn.Module):
         # feed residuals from newest to oldest, like a stack
         # for each residual except the last one
         for decoder in self.decoders:
-        
-            # print("input image x size", x.size())
-            
+                    
             residual = residuals.pop()
-            # print("residual size", residual.size())
 
             # evaluate it with the decoder
             x = decoder.forward(x, residual)
@@ -256,8 +253,6 @@ class UNet(nn.Module):
         
         # evaluate the final pooling layer
         x = self.max_pool_2d.forward(x)
-
-        # print("final size of x", x.size())
 
         # return x
         return x
