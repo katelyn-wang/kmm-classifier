@@ -34,6 +34,7 @@ from src.preprocessing.preprocess_sat import (
 from src.preprocessing.subtile import Subtile
 from src.utilities import SatelliteType
 
+IS_BINARY_SEGMENTATION = True
 
 # given
 def collate_fn(batch):
@@ -118,7 +119,7 @@ class ESDDataModule(pl.LightningDataModule):
     def load_and_preprocess(
         self,
         tile_dir: Path,
-    ) -> Tuple[List[xr.DataArray], xr.DataArray]:
+    ) -> Tuple[List[xr.DataArray], xr.DataArray, xr.DataArray]:
         """
         Performs the preprocessing step: for a given tile located in tile_dir,
         loads the tif files and preprocesses them just like in homework 1.
@@ -157,7 +158,10 @@ class ESDDataModule(pl.LightningDataModule):
                 maxprojection_viirs(load_satellite(tile_dir, SatelliteType.VIIRS))
             )
 
-        return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT)
+        if IS_BINARY_SEGMENTATION:
+            return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT), load_satellite(tile_dir, SatelliteType.GT_COMBINED)
+        else:
+            return preprocessed_data_array_list, load_satellite(tile_dir, SatelliteType.GT)
 
     def prepare_data(self) -> None:
         """
@@ -198,10 +202,16 @@ class ESDDataModule(pl.LightningDataModule):
             for tile_dir in tqdm(list(tile_dirs_train), desc="Processing train tiles"):
 
                 # get the data array list and gt data array from load_and_preprocess
-                data_array_list, gt = self.load_and_preprocess(tile_dir)
+                if IS_BINARY_SEGMENTATION:
+                    data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                else:
+                    data_array_list, gt = self.load_and_preprocess(tile_dir)
 
                 # create a subtile, passing the data array list, gt data array, and the slice size
-                subtile = Subtile(data_array_list, gt, self.slice_size)
+                if IS_BINARY_SEGMENTATION:
+                    subtile = Subtile(data_array_list, gt_combined, self.slice_size)
+                else:
+                    subtile = Subtile(data_array_list, gt, self.slice_size)
 
                 # save the subtile to the train_dir
                 subtile.save(self.train_dir)
@@ -211,10 +221,16 @@ class ESDDataModule(pl.LightningDataModule):
             for tile_dir in tqdm(list(tile_dirs_val), desc="Processing validation tiles"):
 
                 # get the data array list and gt data array from load_and_preprocess
-                data_array_list, gt = self.load_and_preprocess(tile_dir)
+                if IS_BINARY_SEGMENTATION:
+                    data_array_list, gt, gt_combined = self.load_and_preprocess(tile_dir)
+                else:
+                    data_array_list, gt = self.load_and_preprocess(tile_dir)
 
                 # create a subtile, passing the data array list, gt data array, and the slice size
-                subtile = Subtile(data_array_list, gt, self.slice_size)
+                if IS_BINARY_SEGMENTATION:
+                    subtile = Subtile(data_array_list, gt_combined, self.slice_size)
+                else:
+                    subtile = Subtile(data_array_list, gt, self.slice_size)
 
                 # save the subtile to the val_dir
                 subtile.save(self.val_dir)
@@ -248,7 +264,8 @@ class ESDDataModule(pl.LightningDataModule):
         # and collate_fn
         return torch.utils.data.DataLoader(
             self.train_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
-            num_workers=self.num_workers, persistent_workers=True
+            num_workers=self.num_workers, persistent_workers=True,
+            pin_memory=True, prefetch_factor=2 # added these after running out of memory from large batch size
         )
 
     def val_dataloader(self) -> torch.utils.data.DataLoader:
@@ -259,7 +276,8 @@ class ESDDataModule(pl.LightningDataModule):
         # and collate_fn
         return torch.utils.data.DataLoader(
             self.val_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
-            num_workers=self.num_workers, persistent_workers=True
+            num_workers=self.num_workers, persistent_workers=True,
+            pin_memory=True, prefetch_factor=2 # added these after running out of memory from large batch size
         )
 
     def test_dataloader(self) -> torch.utils.data.DataLoader:
@@ -270,5 +288,6 @@ class ESDDataModule(pl.LightningDataModule):
         # and collate_fn
         return torch.utils.data.DataLoader(
             self.test_dataset, batch_size=self.batch_size, collate_fn=collate_fn, 
-            num_workers=self.num_workers, persistent_workers=True        
+            num_workers=self.num_workers, persistent_workers=True,
+            pin_memory=True, prefetch_factor=2 # added these after running out of memory from large batch size
         )

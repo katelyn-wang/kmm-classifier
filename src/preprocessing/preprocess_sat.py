@@ -336,11 +336,73 @@ def maxprojection_viirs(data_array: xr.DataArray) -> xr.DataArray:
     # set the attributes of the max_viirs_array. The satellite_type should be the
     # SatelliteType.VIIRS_MAX_PROJ, while the other 2 attributes can be the same as the
     # original data_array
-    max_viirs_array.attrs["satellite_type"] = SatelliteType.VIIRS_MAX_PROJ
+    max_viirs_array.attrs["satellite_type"] = SatelliteType.VIIRS_MAX_PROJ.value
     max_viirs_array.attrs["tile_dir"] = data_array.attrs["tile_dir"]
     max_viirs_array.attrs["parent_tile_id"] = data_array.attrs["parent_tile_id"]
    
     return max_viirs_array
+
+
+# TODO (Extra): add this band combination as new Satellite Types to use for training if desired
+def urban_index_sentinel2(data_array: xr.DataArray) -> xr.DataArray:
+    """
+    Calculate the Urban Index for Sentinel-2 data.
+    The Urban Index formula is (Band 11 - Band 8) / (Band 11 + Band 8).
+
+    Parameters
+    ----------
+    data_array : xr.DataArray
+        The Sentinel-2 data array with shape (date, band, height, width).
+
+    Returns
+    -------
+    xr.DataArray
+        Urban Index data array with the same spatial dimensions.
+    """
+    band_11 = data_array.sel(band=11).astype('float32')
+    band_8 = data_array.sel(band=8).astype('float32')
+
+    urban_index = (band_11 - band_8) / (band_11 + band_8)
+    urban_index = urban_index.where(np.isfinite(urban_index), 0)  # Handle NaN and Inf values
+
+    print("urban index", urban_index)
+    print("urban index shape:", urban_index.shape)
+
+    # TODO: create a new data array and add attributes and satellite type
+
+    return urban_index
+
+
+# TODO (Extra): add this band combination as a new satellite type to use for training if desired
+def false_color_composite_sentinel2(data_array: xr.DataArray) -> xr.DataArray:
+    """
+    Create a false-color composite for Sentinel-2 data.
+    The composite uses Band 8 (NIR), Band 4 (Red), and Band 3 (Green).
+
+    Parameters
+    ----------
+    data_array : xr.DataArray
+        The Sentinel-2 data array with shape (date, band, height, width).
+
+    Returns
+    -------
+    xr.DataArray
+        False-color composite data array.
+    """
+    band_8 = data_array.sel(band=8).astype('float32')
+    band_4 = data_array.sel(band=4).astype('float32')
+    band_3 = data_array.sel(band=3).astype('float32')
+
+    # Bands should already be normalized if sentintel-2 was preprocessed
+
+    # Create a stacked array
+    false_color = xr.concat([band_8, band_4, band_3], dim='band')
+    false_color = false_color.assign_coords(band=['NIR', 'Red', 'Green'])
+
+    # TODO: create a new data array and add attributes and satellite type
+
+    return false_color
+
 
 
 def preprocess_sentinel1(

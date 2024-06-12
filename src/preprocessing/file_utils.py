@@ -163,6 +163,31 @@ def process_ground_truth_filename(file_path: Path) -> Tuple[str, str]:
     # return (datetime.min.date().strftime("%Y-%m-%d"), "0")
     return ("0001-01-01", "0")
 
+def process_ground_truth_combined_filename(file_path: Path) -> Tuple[str, str]:
+    """
+    This function takes in the file_path of the ground truth file and returns
+    ("0", "0"), as there is only one ground truth file. The date is set to the
+    datetime.min.date() and converted to a string.
+
+    Example input: C:/users/foo/data/groundTruth.tif
+    Example output: ("0001-01-01, "0")
+
+    The date for the ground truth will just be the datetime.min.date().
+
+    Parameters
+    ----------
+    file_path: Path
+        The Path of the ground truth file, and though we will ignore it,
+        we still need to pass it.
+
+    Returns
+    -------
+    Tuple[str, str]
+        A tuple containing the date and band.
+    """
+    # return (datetime.min.date().strftime("%Y-%m-%d"), "0")
+    return ("0001-01-01", "0")
+
 
 def get_filename_pattern(satellite_type: SatelliteType) -> str:
     """
@@ -185,6 +210,7 @@ def get_filename_pattern(satellite_type: SatelliteType) -> str:
         "sentinel2": "L2A_",
         "landsat": "LC08_L1TP_",
         "gt": "groundTruth.tif",
+        "gt_combined": "groundTruth_combined.tif"
     }
 
     if satellite_type.value in patterns:
@@ -250,6 +276,7 @@ def get_grouping_function(satellite_type: SatelliteType) -> Callable:
         "sentinel2": process_s2_filename,
         "landsat": process_landsat_filename,
         "gt": process_ground_truth_filename,
+        "gt_combined": process_ground_truth_combined_filename
     }
     if satellite_type.value in patterns:
         return patterns[satellite_type.value]
@@ -329,7 +356,7 @@ def read_satellite_file(satellite_file: Path) -> np.ndarray:
     2 dimensional np.ndarray of shape (height, width)
 
     """
-    return tifffile.imread(satellite_file, chunkdtype=np.float32)
+    return tifffile.imread(satellite_file, dtype=np.float32)
 
 
 def load_satellite(tile_dir: Path, satellite_type: SatelliteType) -> xr.DataArray:

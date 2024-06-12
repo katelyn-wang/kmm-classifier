@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Tuple, Union
 
 import numpy as np
 import xarray as xr
@@ -9,12 +9,13 @@ import xarray as xr
 sys.path.append(".")
 from src.utilities import SatelliteType
 
+IS_BINARY_SEGMENTATION = True
 
 class Subtile:
     def __init__(
         self,
         satellite_list: List[xr.DataArray],
-        ground_truth: xr.DataArray | None = None,
+        ground_truth: Union[xr.DataArray, None] = None,
         slice_size: tuple = (4, 4),
         parent_tile_id: int = None
     ):
@@ -118,12 +119,20 @@ class Subtile:
         x: int,
         y: int,
     ):
-        subtiled_ground_truth.to_netcdf(
-            subtile_directory
-            / subtiled_ground_truth.attrs["parent_tile_id"]
-            / f"{x}_{y}"
-            / f"{SatelliteType.GT.value}.nc"
-        )
+        if IS_BINARY_SEGMENTATION:
+            subtiled_ground_truth.to_netcdf(
+                subtile_directory
+                / subtiled_ground_truth.attrs["parent_tile_id"]
+                / f"{x}_{y}"
+                / f"{SatelliteType.GT_COMBINED.value}.nc"
+            )
+        else:
+            subtiled_ground_truth.to_netcdf(
+                subtile_directory
+                / subtiled_ground_truth.attrs["parent_tile_id"]
+                / f"{x}_{y}"
+                / f"{SatelliteType.GT.value}.nc"
+            )
 
     def save(self, directory_to_save: Path) -> None:
         """
@@ -217,6 +226,7 @@ class Subtile:
         Returns:
             List[xr.DataArray]
         """
+
         list_of_subtiled_data_array = list()
         for satellite_type in satellite_type_list:
             subtile_file = directory_to_load / f"{satellite_type.value}.nc"
@@ -227,9 +237,14 @@ class Subtile:
             list_of_subtiled_data_array.append(data_array)
 
         if has_gt:
-            gt_data_array = xr.load_dataarray(
-                directory_to_load / f"{SatelliteType.GT.value}.nc"
-            )
+            if IS_BINARY_SEGMENTATION:
+                gt_data_array = xr.load_dataarray(
+                    directory_to_load / f"{SatelliteType.GT_COMBINED.value}.nc"
+                )
+            else:
+                gt_data_array = xr.load_dataarray(
+                    directory_to_load / f"{SatelliteType.GT.value}.nc"
+                )
         else:
             gt_data_array = None
 
@@ -260,7 +275,10 @@ class Subtile:
 
         # add the ground truth to the satellite_type_list so this
         # operation below will retrieve it for us
-        satellite_type_list_with_gt = satellite_type_list + [SatelliteType.GT]
+        if IS_BINARY_SEGMENTATION:
+            satellite_type_list_with_gt = satellite_type_list + [SatelliteType.GT_COMBINED]
+        else:
+            satellite_type_list_with_gt = satellite_type_list + [SatelliteType.GT]
 
         list_of_data_array = list()
         for satellite_type in satellite_type_list_with_gt:
